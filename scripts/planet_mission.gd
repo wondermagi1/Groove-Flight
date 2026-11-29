@@ -52,6 +52,7 @@ var relay_active: bool=false
 var patrols=MARS.new()
 var pursuit_start=Vector2.ZERO
 var resonance_plate=0
+var gate_assist=0.
 static func expedition_spec(id: String) -> Dictionary:
 	var data: Dictionary=SPECS.get(id,SPECS.mercury)
 	var route_spec=data.duplicate()
@@ -79,6 +80,20 @@ func spec() -> Dictionary:return objective
 func role() -> String:
 	if str(spec().type)!="finale":return str(spec().type)
 	return ["collect","escort","destroy","resonance"][mini(done,3)]
+
+func engaged(game) -> bool:
+	if not focus_set or complete() or failed:return false
+	match role():
+		"collect":
+			var radius=BALANCE.BEACON_GUARD_RADIUS if planet=="mercury" and guard_phase==1 else sample_radius()
+			return _inside(game,beacon,radius)
+		"escort":return _inside(game,beacon,BALANCE.VENUS_ESCORT_RADIUS if planet=="venus" else 290.)
+		"defend":return (relay_active and _inside(game,beacon,BALANCE.EARTH_RELAY_RADIUS)) or _inside(game,beacon,185.)
+		"patrol":return patrols.active()
+		"hunt","destroy":return target_uid>=0 or (not pending.is_empty() and float(pending.due)!=INF and _inside(game,beacon,840.))
+		"gates":return capture<gate_seconds() and _inside(game,gate_entrance(game),GATE_SCAN_RADIUS)
+		"resonance":return _inside(game,resonance_position(game,resonance_plate),PLATE_RADIUS)
+	return false
 func reset(game,active: bool) -> void:
 	enabled=active;expedition=game.expedition.enabled;planet=game.active_planet;done=0;capture=0.;resonance=0;beacon_hp=180.;defended=0;failed=false
 	objective=expedition_spec(planet) if expedition else SPECS.get(planet,SPECS.mercury)
@@ -86,7 +101,7 @@ func reset(game,active: bool) -> void:
 	beacon_hit_at=-INF
 	intercept_at=-INF
 	escort_progress=0.;escort_moving=false;escort_heading=Vector2.UP;relay_active=false
-	patrols.reset(0.);resonance_plate=0
+	patrols.reset(0.);resonance_plate=0;gate_assist=0.
 	hostiles.clear();pending.clear();target_uid=-1;reward_waves.clear();focus_set=false;message="";last_target_beat=-1
 	start_anchor=game.player;beacon=game.player+Vector2(0,-390);last_player=game.player;last_time=0.;last_hits=0
 	if role()=="defend":beacon=game.player+Vector2(0,-210)
@@ -137,7 +152,7 @@ func _set_focus(game) -> void:
 	elif role() in ["destroy","hunt"]:
 		var point=_safe_point(game,route_point if expedition else game.player+direction*620.)
 		if point==Vector2.INF:focus_set=false;return
-		pending={"at":point,"due":INF if expedition and role()=="hunt" else game.music.timeline+1.2,"role":role()};beacon=point
+		pending={"at":point,"due":INF if expedition else game.music.timeline+1.2,"role":role()};beacon=point
 		pursuit_start=point
 func on_wave(game) -> void:
 	if not enabled:return
@@ -153,7 +168,7 @@ func _advance(game) -> void:
 	var at=beacon
 	var completed_role=role()
 	done+=1;capture=0.;resonance=0;focus_set=false;target_uid=-1;pending.clear()
-	guard_phase=0;guard_elapsed=0.;relay_active=false;resonance_plate=0
+	guard_phase=0;guard_elapsed=0.;relay_active=false;resonance_plate=0;gate_assist=0.
 	patrols.reset(float(game.music.timeline)+2.)
 	beacon_hit_at=-INF
 	intercept_at=-INF
@@ -231,7 +246,8 @@ func objective_position(game) -> Vector2:
 	match role():
 		"patrol":return patrols.focus(beacon)
 		"resonance":return resonance_position(game,resonance_plate)
-		"gates":return gate_entrance(game) if capture<gate_seconds() else beacon
+		"gates":
+			return gate_entrance(game) if capture<gate_seconds() or (game.player-beacon).dot(gate_axis(game))>=0. else beacon
 	return beacon
 
 func defense_quota() -> int:
@@ -242,11 +258,20 @@ func relay_counterattack() -> bool:return relay_active and defended*2>=defense_q
 
 func enemy_defeated(game,enemy: Dictionary) -> void:
 	if not enabled or not expedition or complete() or failed:return
-	if planet not in ["venus","earth"] or not game.SWARM.is_ordinary(enemy):return
+	if not game.SWARM.is_ordinary(enemy):return
+	if role()=="gates":
+		var entrance=gate_entrance(game)
+		if capture>=gate_seconds() or not _inside(game,entrance,GATE_SCAN_RADIUS) or entrance.distance_to(enemy.at)>340.:return
+		var credit=minf(BALANCE.SATURN_KILL_CREDIT,maxf(0.,gate_seconds()*BALANCE.SATURN_KILL_CREDIT_LIMIT-gate_assist))
+		gate_assist+=credit
+		_charge_gate(game,credit)
+		return
+	if planet not in ["venus","earth"]:return
 	if planet=="earth":
 		if not relay_active or beacon.distance_to(enemy.at)>BALANCE.EARTH_RELAY_RADIUS:return
 		defended+=1
 		if defended==ceili(defense_quota()*.5):
+			game.expedition.timing.mark(game.music.timeline,done+1,"relay_counterattack")
 			game.fx.ring(beacon,MODELS.AMBER,BALANCE.EARTH_RELAY_RADIUS,.72)
 			game.sound("spawn",-14.,.9)
 	elif not enemy.has("mission_target") or beacon.distance_to(enemy.at)>BALANCE.VENUS_ESCORT_RADIUS:return
@@ -278,6 +303,7 @@ func step(game) -> void:
 			if resonance>=resonance_quota():
 				if expedition and resonance_plate==0:
 					resonance_plate=1;resonance=0
+					game.expedition.timing.mark(now,done+1,"resonance_switch")
 					game.fx.ring(plate,game.planet_rules.accent,PLATE_RADIUS,.45)
 					game.sound("reward",-12.)
 				else:_advance(game)
@@ -310,8 +336,7 @@ func step(game) -> void:
 		"gates":
 			if expedition and capture<gate_seconds():
 				if _inside(game,gate_entrance(game),GATE_SCAN_RADIUS):
-					capture=minf(gate_seconds(),capture+dt)
-					if capture>=gate_seconds():game.sound("reward",-12.)
+					_charge_gate(game,dt)
 				last_player=game.player
 				return
 			var axis=gate_axis(game);var a=(last_player-beacon).dot(axis);var b=(game.player-beacon).dot(axis)
@@ -322,6 +347,12 @@ func step(game) -> void:
 	if beacon_hp<=0.:
 		failed=true;game.last_damage_reason="任务目标被摧毁";game.receipt.death_reason=game.last_damage_reason;game.finish_run(false)
 	_update_targets(game)
+
+func _charge_gate(game,seconds: float) -> void:
+	capture=minf(gate_seconds(),capture+seconds)
+	if capture>=gate_seconds():
+		game.expedition.timing.mark(game.music.timeline,done+1,"gate_open",{"intercept_seconds":gate_assist})
+		game.sound("reward",-12.)
 
 func escort_point(game,goal: Vector2,part: float) -> Vector2:
 	var segment=goal-escort_start
@@ -377,6 +408,7 @@ func _update_targets(game) -> void:
 	if beat==last_target_beat:return
 	last_target_beat=beat
 	var objective_slots=3 if role()=="defend" or is_beacon_defense() else 2
+	if expedition and planet=="earth" and relay_counterattack():objective_slots=4
 	if is_beacon_defense() and done==0 and game.difficulty==0 and guard_elapsed<12.:objective_slots=2
 	for e in game.enemies:
 		if not game.SWARM.is_ordinary(e):continue
@@ -447,7 +479,9 @@ func caption(game) -> String:
 		return "%s %d/%d · 站体 %d%%"%["阵列反扑" if relay_counterattack() else "拦截",defended,defense_quota(),roundi(beacon_hp/180.*100.)]
 	if role() in ["escort","defend"]:return "%d/%d · 目标耐久 %d%%"%[done,int(spec().goal),roundi(beacon_hp/180.*100.)]
 	if expedition and role()=="gates":
-		return "航门 %d/4 · 校准 %02d 秒"%[done+1,ceili(gate_seconds()-capture)] if capture<gate_seconds() else "航门 %d/4 · 沿绿箭头穿门"%(done+1)
+		if capture<gate_seconds():return "航门 %d/4 · 校准 %02d 秒"%[done+1,ceili(gate_seconds()-capture)]
+		if (game.player-beacon).dot(gate_axis(game))>=0.:return "航门 %d/4 · 绕回入口侧"%(done+1)
+		return "航门 %d/4 · 沿绿箭头穿门"%(done+1)
 	if expedition and role()=="hunt":
 		return "接近追猎航标 %d/3"%(done+1) if target_uid<0 else "追猎标记舰 %d/3 · %d%%"%[done+1,roundi(progress_of_target()*100.)]
 	if expedition and role()=="resonance":return "共振区 %d/2 · 琴键 %d/%d"%[resonance_plate+1,resonance,resonance_quota()]
@@ -513,6 +547,10 @@ func draw_world(game) -> void:
 			elif bool(e.get("mission_node",false)):_draw_station(game,e.at,52.,Color("dd8c83"),float(e.hp)/float(e.max_hp),false)
 			else:
 				game.draw_arc(e.at,44.,now*.7,now*.7+TAU*.8,32,Color(color,.85),2.,true)
+				if expedition and planet=="jupiter" and float(e.hp)<float(e.max_hp)*.5 and e.has("mission_target"):
+					var lead=e.at.move_toward(e.mission_target,190.)
+					game.draw_dashed_line(e.at,lead,Color("f6cf8a",.63),2.,11.,true)
+					game.draw_arc(lead,12.,0.,TAU,18,Color("f6cf8a",.62),1.5,true)
 				var at: Vector2=e.at+Vector2(-28,-53)
 				game.draw_line(at,at+Vector2(56.,0.),Color("243247"),5.)
 				game.draw_line(at,at+Vector2(56.*clampf(float(e.hp)/float(e.max_hp),0.,1.),0.),Color("f0e6c8"),2.)
@@ -551,7 +589,9 @@ func draw_world(game) -> void:
 					game.draw_arc(entry,GATE_SCAN_RADIUS,0.,TAU,64,Color(color,.31),1.5,true)
 					game.draw_arc(entry,GATE_SCAN_RADIUS,-PI*.5,-PI*.5+TAU*capture/gate_seconds(),48,color,3.,true)
 					_draw_station(game,entry,18.,color,capture/gate_seconds(),true)
-				else:color=Color("9ee4b8")
+				else:
+					color=Color("9ee4b8")
+					game.draw_arc(gate_entrance(game),36.,0.,TAU,30,Color(color,.45),2.,true)
 			game.draw_arc(beacon,145.,axis.angle()-PI*.5,axis.angle()+PI*.5,44,Color(color,.2),2.,true)
 			for side in [-1.,1.]:_draw_station(game,beacon+tangent*side*155.,18.,color,1.,true)
 			for i in range(3):

@@ -77,7 +77,7 @@ func solve_sector() -> void:
 				game.hurt_enemy(enemy,float(enemy.hp)+1.,"pulse")
 			ticks(.05)
 		"destroy","hunt":
-			if mission.role()=="hunt" and mission.expedition:
+			if mission.expedition:
 				game.player=mission.beacon+Vector2(0.,410.)
 				ticks(.05)
 			ticks(1.25)

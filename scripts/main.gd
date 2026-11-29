@@ -459,6 +459,9 @@ func _load_audio(path: String) -> AudioStream:
 	return stream
 
 func start_run(seed_value: int=0,planet_id: String="",use_composition: bool=false) -> void:
+	if not planet_id.is_empty() and not is_planet_unlocked(planet_id):return
+	if expedition.enabled and state in ["combat","paused","reward","editor","weapon_codex"]:
+		_record_expedition("abandoned")
 	run_shop_seconds=0.; run_total_seconds=0.; wave_supply=0
 	expedition_shop_tier=1
 	rhythm.reset(0.,true);rhythm_key_down=[false,false,false];rhythm_voices.reset()
@@ -473,7 +476,6 @@ func start_run(seed_value: int=0,planet_id: String="",use_composition: bool=fals
 	recorded_weapon_player=null
 	free_music_run=use_composition; music=composer_player if use_composition else standard_music
 	if not planet_id.is_empty():
-		if not is_planet_unlocked(planet_id): return
 		selected_planet=planet_id
 	active_planet=selected_planet if is_planet_unlocked(selected_planet) else "mercury"
 	difficulty=clampi(int(settings.get("difficulty",0)),0,1)
@@ -934,6 +936,7 @@ func continue_wave() -> bool:
 			if not (test_mode and simulation_only):music.rebuild(loadout)
 			resync_pending()
 		editing_changed=false;selected_uid=-1;state="combat";music.hold(false);ui.refresh()
+		expedition.timing.mark(music.timeline,expedition_shop_tier,"dock_exit",{"shop_seconds":run_shop_seconds,"wallet":dust})
 		return true
 	if test_mode and simulation_only:
 		refresh_loadout_stats(); editing_changed=false; selected_uid=-1; state="combat"; begin_wave(); return true
@@ -981,6 +984,8 @@ func close_settings() -> void:
 		music.rebuild(loadout); resync_pending()
 	music.hold(state in ["paused","reward","editor","weapon_codex"]); ui.refresh()
 func return_title() -> void:
+	if expedition.enabled and state in ["combat","paused","reward","editor","weapon_codex"]:
+		_record_expedition("abandoned")
 	pending_resume=""
 	if is_instance_valid(lab): lab.deactivate()
 	if state in ["composer","composer_loading"]: _save_composer_draft()
@@ -1106,6 +1111,29 @@ func dash(direction: Vector2=Vector2.ZERO) -> bool:
 func run_elapsed_seconds() -> float:
 	return run_total_seconds if state in ["victory","defeat"] else music.timeline+run_shop_seconds
 
+func _sample_expedition() -> void:
+	if not expedition.enabled:return
+	var phase="flagship" if wave==wave_count() else ("objective" if mission.engaged(self) else "transit")
+	var sector=mini(mission.done+1,int(mission.spec().goal))
+	var timing=expedition.timing
+	timing.sample(music.timeline,phase)
+	if phase=="objective":timing.note_objective(music.timeline,sector)
+	timing.note_score(music.timeline,sector,rhythm.score.window,rhythm.score.previous)
+
+func _record_expedition(outcome: String) -> void:
+	if not expedition.enabled or not expedition.timing.outcome.is_empty():return
+	_sample_expedition()
+	var timing=expedition.timing
+	timing.mark(music.timeline,mini(mission.done+1,int(mission.spec().goal)),outcome,{"reason":receipt.death_reason if outcome=="defeat" else ""})
+	timing.outcome=outcome
+	if test_mode or is_preview or simulation_only:return
+	var directory="user://expedition_reports"
+	if DirAccess.make_dir_recursive_absolute(directory)!=OK:return
+	var file=FileAccess.open("%s/%s.json"%[directory,active_planet],FileAccess.WRITE)
+	if file==null:return
+	var loadout_items=loadout.modules.map(func(module):return {"id":module.kind,"level":int(module.get("level",1)),"quality":int(module.get("quality",0))})
+	file.store_string(JSON.stringify({"version":ProjectSettings.get_setting("application/config/version"),"planet":active_planet,"seed":run_seed,"difficulty":difficulty,"ship":selected_ship,"pilot":selected_pilot,"talents":talent_selection,"loadout":loadout_items,"earned_loot":picked,"damage_received":receipt.received,"timing":timing.summary(run_shop_seconds),"encounter":receipt.requests},"\t"))
+
 func _process(delta: float) -> void:
 	var shopping=state=="reward" or (state=="editor" and editor_return=="reward") or (state=="weapon_codex" and (weapon_codex_return_state=="reward" or (weapon_codex_return_state=="editor" and editor_return=="reward")))
 	if shopping and not is_preview: run_shop_seconds+=delta
@@ -1120,6 +1148,7 @@ func _process(delta: float) -> void:
 	background.set_shader_parameter("world_position",camera.position if camera.enabled else Vector2.ZERO)
 	if state=="combat":
 		var dt=minf(delta,.06)
+		_sample_expedition()
 		rhythm_tick()
 		mission.step(self)
 		if state!="combat":return
@@ -1386,7 +1415,9 @@ func update_enemies(delta: float) -> void:
 			enemy.at+=to_player.normalized()*float(enemy.speed)*delta
 		mission.enemy_contact(self,enemy,previous_at)
 		if enemy.hp<=0.:continue
-		if float(enemy.damage)>0. and Geometry2D.get_closest_point_to_segment(player,previous_at,enemy.at).distance_to(player)<float(enemy.radius)+13 and music.timeline>=float(enemy.get("armed_after",0.)): last_damage_reason=str(enemy.kind)+"接触"; hurt_player(float(enemy.damage))
+		if float(enemy.damage)>0. and Geometry2D.get_closest_point_to_segment(player,previous_at,enemy.at).distance_to(player)<float(enemy.radius)+13 and music.timeline>=float(enemy.get("armed_after",0.)):
+			last_damage_reason="火星精英碰撞" if enemy.has("mars_role") else str(enemy.kind)+"接触"
+			hurt_player(float(enemy.damage))
 		enemy.trail_delta=enemy.at-previous_at
 func enemy_fire(enemy: Dictionary) -> void:
 	if SWARM.is_ordinary(enemy): return
@@ -1399,8 +1430,8 @@ func enemy_fire(enemy: Dictionary) -> void:
 		var axis=direction.rotated((i-(count-1)*.5)*.22)
 		if enemy.kind=="boss": boss_shot(enemy,axis,230.)
 		else: enemy_shot(enemy.at,axis,390 if enemy.kind=="lance" else (205 if enemy.kind=="shooter" else 230))
-func enemy_shot(at: Vector2,direction: Vector2,speed: float,boss_attack: bool=false) -> void:
-	if enemy_bullets.size()<MAX_ENEMY_BULLETS: enemy_bullets.append({"at":at,"v":direction*speed*float(planet_rules.bullet_speed),"life":BOSS_SCORE.SHOT_LIFE if boss_attack else 9.,"radius":BOSS_SCORE.SHOT_RADIUS if boss_attack else 7.,"damage":float(planet_rules.damage),"boss_attack":boss_attack,"age":0.})
+func enemy_shot(at: Vector2,direction: Vector2,speed: float,boss_attack: bool=false,source: String="") -> void:
+	if enemy_bullets.size()<MAX_ENEMY_BULLETS: enemy_bullets.append({"at":at,"v":direction*speed*float(planet_rules.bullet_speed),"life":BOSS_SCORE.SHOT_LIFE if boss_attack else 9.,"radius":BOSS_SCORE.SHOT_RADIUS if boss_attack else 7.,"damage":float(planet_rules.damage),"boss_attack":boss_attack,"source":source,"age":0.})
 func boss_shot(enemy: Dictionary,direction: Vector2,speed: float) -> void:
 	# Fire at the armor's perimeter so giant hulls cannot hide bullets for a
 	# full second after their musical onset.
@@ -1701,7 +1732,10 @@ func update_bullets(frame_delta: float) -> void:
 			bullet.retiring=true; bullet.fade_age=0.; bullet.life=VISUALS.RANGE_FADE_SECONDS
 func hurt_enemy(enemy: Dictionary,damage: float,kind: String,context: Dictionary={},allow_procs: bool=true,visual_color: Color=Color.TRANSPARENT,_source_point: Vector2=Vector2.INF) -> void:
 	if damage<=0 or enemy.hp<=0 or state!="combat": return
-	if MISSION.MARS.exposed(enemy,music.timeline):damage*=1.25
+	if MISSION.MARS.exposed(enemy,music.timeline):
+		damage*=1.25
+		enemy.patrol_exposed_damage=float(enemy.get("patrol_exposed_damage",0.))+minf(float(enemy.hp),damage)
+		receipt.count("mars_exposed_hits")
 	if enemy.kind=="boss" and not bool(context.get("structural",false)) and enemy.has("core_until") and music.timeline<float(enemy.core_until): damage*=1.5
 	var actual=minf(enemy.hp,damage); enemy.hp-=damage; enemy.flash=.09
 	receipt.hit(kind,context,actual,damage,enemy.hp<=0.)
@@ -1776,10 +1810,12 @@ func update_enemy_bullets(delta: float) -> void:
 		var bullet=enemy_bullets[i]; var previous: Vector2=bullet.at
 		bullet.at+=bullet.v*delta; bullet.life-=delta; bullet.age=float(bullet.get("age",0.))+delta
 		var boss_round=bool(bullet.get("boss_attack",false))
+		var source=str(bullet.get("source",""))
 		if bullet.life<=0 or not (boss_bounds if boss_round else bounds).has_point(bullet.at): enemy_bullets.remove_at(i); continue
-		var distance=Geometry2D.get_closest_point_to_segment(player,previous,bullet.at).distance_to(player) if boss_round else bullet.at.distance_to(player)
-		if distance<(13.+float(bullet.radius) if boss_round else 19.):
-			enemy_bullets.remove_at(i); last_damage_reason="敌舰弹幕"; hurt_player(float(bullet.get("damage",1.)))
+		var swept=boss_round or not source.is_empty()
+		var distance=Geometry2D.get_closest_point_to_segment(player,previous,bullet.at).distance_to(player) if swept else bullet.at.distance_to(player)
+		if distance<(13.+float(bullet.radius) if swept else 19.):
+			enemy_bullets.remove_at(i); last_damage_reason="敌舰弹幕" if source.is_empty() else source; hurt_player(float(bullet.get("damage",1.)))
 			if state!="combat": return
 func update_warnings() -> void:
 	for i in range(warnings.size()-1,-1,-1):
@@ -1874,6 +1910,7 @@ func open_expedition_dock() -> bool:
 	var planet_index=int(PLANETS.planet(active_planet).index)
 	wave_supply=int(depot.supply)
 	expedition_shop_tier=int(depot.sector)
+	expedition.timing.mark(music.timeline,expedition_shop_tier,"dock_enter",{"shop_seconds":run_shop_seconds,"wallet":dust})
 	shop_offers=loadout.make_shop(rng,expedition_shop_tier,[],3,3,1.,featured_shop_item(),planet_index)
 	shop_reroll_cost=BALANCE.expedition_reroll(planet_index);selected_uid=-1;editing_changed=false
 	rewards=loadout.wave_boon_choices(rng,true);reward_taken=false
@@ -1896,6 +1933,8 @@ func check_wave() -> void:
 		planet_rules=PLANETS.wave_rules(active_planet,wave,difficulty)
 		for plan in spawn_telegraphs:plan.wave=wave
 		boss_anchor=target
+		expedition.timing.sample(music.timeline,"flagship")
+		expedition.timing.mark(music.timeline,mission.done,"flagship_enter")
 		spawn_enemy("boss",boss_anchor);sound("metal",-13,.55)
 		notice=str(PLANETS.planet(active_planet).bossname);notice_until=music.timeline+2.
 		return
@@ -1929,6 +1968,7 @@ func finish_run(won: bool) -> void:
 	receipt.end_wave(wave,music.timeline-wave_start,picked-wave_picked_start,total_spawned-wave_spawn_start,0)
 	pending_triggers.clear(); pending_projectiles.clear(); energy_weapons.clear(); results_tail=Time.get_ticks_msec()*.001+1.
 	run_total_seconds=music.timeline+run_shop_seconds
+	_record_expedition("victory" if won else "defeat")
 	state="victory" if won else "defeat"; best=maxi(best,score)
 	var record=planet_record(active_planet); record.attempts+=1
 	record.best_score=maxi(int(record.best_score),score); record.last_result="clear" if won else "failed"

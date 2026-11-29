@@ -45,6 +45,8 @@ static func player_safe(game,plan: Dictionary) -> bool:
 	var mission=game.get("mission")
 	if mission!=null and mission.enabled and not mission.complete() and mission.protected_objective():
 		if Rect2(plan.rect).grow(105.).has_point(mission.beacon) or swept.grow(70.).has_point(mission.beacon):return false
+	if mission!=null and mission.enabled and mission.planet=="mars":
+		if mission.patrols.reserves(swept) or mission.patrols.reserves(plan.rect):return false
 	return Rect2(plan.rect).end.y<=game.player.y-PLAYER_CLEARANCE
 
 static func birth_grid(enemies: Array) -> Dictionary:

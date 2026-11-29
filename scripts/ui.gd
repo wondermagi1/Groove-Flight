@@ -315,6 +315,9 @@ func results_screen() -> void:
 	var progress="完成 %d/%d 项航线目标"%[game.mission.done,int(game.mission.spec().goal)] if game.expedition.enabled else "抵达第 %d 波"%game.wave
 	content.add_child(label("%s  /  完成 %d 次节拍触发"%[progress,game.actual_steps],18,UI.MUTED))
 	content.add_child(label("本局用时 %d分%02d秒（含购物 %.0f秒）"%[int(game.run_total_seconds)/60,int(game.run_total_seconds)%60,game.run_shop_seconds],18,UI.MUTED))
+	if game.expedition.enabled:
+		var timing=game.expedition.timing.seconds
+		content.add_child(label("任务 %.1f 秒   转场 %.1f 秒   购物 %.1f 秒   旗舰 %.1f 秒"%[timing.objective,timing.transit,game.run_shop_seconds,timing.flagship],16,UI.MUTED))
 	content.add_child(label("种子 %d / 承伤 %.1f / %s"%[game.run_seed,game.receipt.received,game.receipt.death_reason if game.state=="defeat" else "奖励已确认 音乐正在收尾"],17,UI.MUTED))
 	var boons: Array=game.loadout.boon_summary()
 	if not boons.is_empty(): content.add_child(label("清波强化  "+" · ".join(boons),17,Color("e7c88d")))

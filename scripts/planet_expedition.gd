@@ -6,6 +6,7 @@ const MODELS=preload("res://scripts/expedition_models.gd")
 const CHART=preload("res://scripts/rhythm_chart.gd")
 const ARRIVAL=preload("res://scripts/enemy_arrival.gd")
 const BALANCE=preload("res://scripts/run_balance.gd")
+const TIMING=preload("res://scripts/expedition_timing.gd")
 const MERCURY_LOW_SECTION=58.50
 const CREST_ARM_LEAD=1.49
 const ROUTES={
@@ -25,6 +26,7 @@ var docks: Array[Dictionary]=[]
 var boss_site=Vector2.INF
 var next_incursion=0.
 var beacon_crest_at: float=-INF
+var timing=TIMING.new()
 
 func reset(id: String,seed_value: int,active: bool) -> void:
 	enabled=active
@@ -34,6 +36,8 @@ func reset(id: String,seed_value: int,active: bool) -> void:
 	boss_site=Vector2.INF
 	next_incursion=1.45
 	beacon_crest_at=-INF
+	timing.reset()
+	if enabled:timing.mark(0.,1,"launch")
 
 func bounds() -> Rect2:
 	var extent: Vector2=route.size
@@ -102,6 +106,7 @@ func clear_sector(game,at: Vector2) -> void:
 	var site=_supply_site(game,at,completed)
 	docks.append({"at":site,"used":false,"sector":completed,"supply":0})
 	game.close_expedition_sector(completed)
+	timing.mark(game.music.timeline,completed,"sector_clear",{"supply":game.wave_supply,"wallet":game.dust,"loot_collected":game.picked})
 
 func advance_incursion(game) -> void:
 	var now=float(game.music.timeline)
@@ -137,6 +142,10 @@ func advance_incursion(game) -> void:
 	if counterattack:
 		cap+=7
 		batch+=4
+	if game.active_planet=="mars" and game.mission.patrols.active() and stage<2:
+		var support=.62 if stage==0 else .86
+		cap=roundi(cap*support)
+		batch=roundi(batch*support)
 	if game.active_planet=="mercury":
 		cap=roundi(cap*game.BALANCE.MERCURY_SWARM_SCALE)
 		batch=roundi(batch*game.BALANCE.MERCURY_SWARM_SCALE)
