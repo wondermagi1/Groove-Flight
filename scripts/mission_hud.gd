@@ -38,13 +38,22 @@ func _draw() -> void:
 				"escort":
 					if m.planet=="venus" and m.convoy_turning():
 						hint="内圈已跟上 · 全速过弯" if game.player.distance_to(m.beacon)<=game.BALANCE.VENUS_TURN_ESCORT_RADIUS else "贴近内圈恢复艇速"
+					elif m.planet=="neptune":hint="跟住艇体光圈，拦截来袭敌机" if m.escort_moving else "进入护送圈，勘测艇才会前进"
 				"defend":
 					if m.relay_counterattack():hint="反扑正在靠近阵列 · 留在圈内拦截"
+				"hunt":
+					if m.target_uid>=0:
+						var quarry: Dictionary=game.by_id.get(m.target_uid,{})
+						hint="青色航向标出冷却时的内切点" if bool(quarry.get("pursuit_coast",false)) else "保持在标记舰内侧，观察它的转向"
 				"gates":
 					if m.capture<m.gate_seconds():hint="在入口圈校准 · 拦截可提速"
+					else:hint="沿绿色方向穿过两座航门柱之间"
 				"resonance":
 					var inside=game.player.distance_to(objective)<=m.PLATE_RADIUS
 					hint="命中琴键给当前区域充能" if inside else "进入发亮的共振圈"
+				"collect":
+					if m.planet=="neptune":
+						hint="扫描进行中" if game.player.distance_to(m.beacon)<=m.sample_radius() else "进入扫描圈继续回收记录"
 		if m.planet=="mercury" and not m.complete():
 			var gap=game.player.distance_to(m.beacon)
 			match m.guard_phase:

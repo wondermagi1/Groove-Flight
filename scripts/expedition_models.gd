@@ -32,7 +32,7 @@ static func bar(canvas: CanvasItem,at: Vector2,half: float,value: float,color: C
 	canvas.draw_line(at-Vector2(half,0),at+Vector2(half,0),DARK,5.)
 	canvas.draw_line(at-Vector2(half,0),at+Vector2(lerpf(-half,half,clampf(value,0.,1.)),0),color,3.)
 
-static func convoy(canvas: CanvasItem,at: Vector2,axis: Vector2,moving: bool,health: float,now: float=0.,intercept: float=0.,reduced: bool=false) -> void:
+static func convoy(canvas: CanvasItem,at: Vector2,axis: Vector2,moving: bool,health: float,now: float=0.,intercept: float=0.,reduced: bool=false,light: Color=AMBER) -> void:
 	var wing=axis.orthogonal()
 	var silhouette=PackedVector2Array([at+axis*53.,at+axis*18.+wing*32.,at-axis*45.+wing*24.,at-axis*55.,at-axis*45.-wing*24.,at+axis*18.-wing*32.])
 	canvas.draw_colored_polygon(Transform2D(0.,Vector2(8,10))*silhouette,SHADOW)
@@ -45,7 +45,7 @@ static func convoy(canvas: CanvasItem,at: Vector2,axis: Vector2,moving: bool,hea
 		var heel=at-axis*18.+lateral*22.
 		var foil=PackedVector2Array([root,tip,aft,heel])
 		canvas.draw_polygon(foil,PackedColorArray([Color("72516a"),Color("ffd893"),Color("91576c"),Color("412e49")]))
-		canvas.draw_line(root,tip,AMBER,2.2,true)
+		canvas.draw_line(root,tip,light,2.2,true)
 		for j in range(1,4):
 			var fraction=j*.25
 			canvas.draw_line(root.lerp(tip,fraction),heel.lerp(aft,fraction),Color("3b2941"),1.5,true)
@@ -54,11 +54,11 @@ static func convoy(canvas: CanvasItem,at: Vector2,axis: Vector2,moving: bool,hea
 		var nacelle=at+wing*side*31.
 		var pod=PackedVector2Array([nacelle+axis*26.,nacelle-axis*31.+wing*side*8.,nacelle-axis*43.,nacelle-axis*25.-wing*side*7.])
 		canvas.draw_colored_polygon(pod,PANEL);SHAPE.edge(canvas,pod,EDGE)
-		canvas.draw_line(nacelle+axis*14.,nacelle-axis*26.,AMBER,3.,true)
+		canvas.draw_line(nacelle+axis*14.,nacelle-axis*26.,light,3.,true)
 		if moving:
 			var plume=25.+intercept*17.+(0. if reduced else 3.*sin(now*16.+side))
 			var exhaust=nacelle-axis*35.
-			canvas.draw_polygon(PackedVector2Array([exhaust+wing*4.5,exhaust-axis*plume,exhaust-wing*4.5]),PackedColorArray([AMBER,Color(AMBER,.03),AMBER]))
+			canvas.draw_polygon(PackedVector2Array([exhaust+wing*4.5,exhaust-axis*plume,exhaust-wing*4.5]),PackedColorArray([light,Color(light,.03),light]))
 			canvas.draw_line(exhaust,exhaust-axis*plume*.57,Color("fff1bf"),2.,true)
 	for station in [-24.,-8.,8.]:
 		var center=at+axis*station
@@ -67,8 +67,8 @@ static func convoy(canvas: CanvasItem,at: Vector2,axis: Vector2,moving: bool,hea
 		canvas.draw_line(center-wing*11.,center+wing*11.,AMBER,2.,true)
 	var canopy=PackedVector2Array([at+axis*43.,at+axis*20.+wing*12.,at+axis*19.-wing*12.])
 	canvas.draw_polygon(canopy,PackedColorArray([Color("eaffff"),Color("508994"),Color("97d7de")]))
-	SHAPE.edge(canvas,canopy,AMBER)
-	bar(canvas,at+Vector2(0,-75),43.,health,AMBER)
+	SHAPE.edge(canvas,canopy,light)
+	bar(canvas,at+Vector2(0,-75),43.,health,light)
 
 static func relay(canvas: CanvasItem,at: Vector2,now: float,active: bool,health: float,charge: float,segments: int=10,reduced: bool=false) -> void:
 	var light=CYAN if active else AMBER
