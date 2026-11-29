@@ -25,7 +25,7 @@ func solve_sector() -> void:
 	var mission=game.mission
 	match mission.role():
 		"collect":
-			game.player=mission.beacon;ticks(.9)
+			game.player=mission.beacon;ticks(mission.scan_seconds()+.1)
 			if game.active_planet=="mercury":
 				check(mission.guard_phase==1 and game.expedition.docks.size()==mission.done,"Connecting a beacon begins defense without paying")
 				var attacker=game.spawn_enemy("mote",mission.beacon)
@@ -77,29 +77,34 @@ func solve_sector() -> void:
 				game.hurt_enemy(enemy,float(enemy.hp)+1.,"pulse")
 			ticks(.05)
 		"destroy","hunt":
+			if mission.role()=="hunt" and mission.expedition:
+				game.player=mission.beacon+Vector2(0.,410.)
+				ticks(.05)
 			ticks(1.25)
 			var enemy=target()
 			check(not enemy.is_empty(),"Mission target appears after its warning / "+game.active_planet)
 			if enemy.is_empty():return
 			check((enemy.speed>0.)==(mission.role()=="hunt"),"Moving quarry and static outpost are distinct")
-			if game.active_planet=="mars":
-				check(mission.siege_nodes_left()==2 and game.mission.shielded(enemy),"Both shield generators protect the core")
-				var health=float(enemy.hp)
-				game.hurt_enemy(enemy,health+1.,"rail")
-				check(is_equal_approx(float(enemy.hp),health),"Shield prevents actual weapon damage")
-				var nodes=mission.siege_nodes.duplicate()
-				game.hurt_enemy(nodes[0],float(nodes[0].hp)+1.,"pulse")
-				check(mission.siege_nodes_left()==1 and mission.shielded(enemy),"The second generator still powers the shield")
-				game.hurt_enemy(nodes[1],float(nodes[1].hp)+1.,"pulse")
-				check(not mission.shielded(enemy),"Destroying both generators exposes the core")
 			game.hurt_enemy(enemy,float(enemy.hp)+1.,"pulse");ticks(.05)
+		"patrol":
+			game.player=mission.beacon+Vector2(0.,420.)
+			for group in mission.MARS.GROUPS[mission.done]:
+				ticks(4.)
+				check(mission.patrols.fighters.size()==group.size(),"Mars spawns the correct elite group")
+				for fighter in mission.patrols.fighters:
+					game.hurt_enemy(fighter,float(fighter.hp)+1.,"pulse")
+				ticks(.05)
 		"gates":
 			var axis=mission.gate_axis(game)
+			if mission.expedition:
+				game.player=mission.gate_entrance(game)
+				ticks(mission.gate_seconds()+.1)
 			mission.last_player=mission.beacon-axis*60.
 			game.player=mission.beacon+axis*60.;ticks(.05)
 		"resonance":
-			game.player=mission.beacon
-			game.rhythm.hits+=4;ticks(.05)
+			for plate in range(2 if mission.expedition else 1):
+				game.player=mission.resonance_position(game,plate)
+				game.rhythm.hits+=mission.resonance_quota();ticks(.05)
 
 func capture(id: String) -> void:
 	if DisplayServer.get_name()=="headless":return

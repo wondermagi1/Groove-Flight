@@ -50,7 +50,7 @@ static func plan_individuals(enemies: Array,time: float,player: Vector2) -> void
 	var plan_time=float(beat)*STEP_SECONDS
 	var needs_plan=false
 	for enemy in enemies:
-		if enemy.hp>0. and bool(enemy.get("warned_entry",false)) and float(enemy.speed)>0. and beat>=ceili((float(enemy.born)-.000001)/STEP_SECONDS) and (not enemy.has("march") or int(enemy.march.index)!=beat):
+		if is_ordinary(enemy) and enemy.hp>0. and bool(enemy.get("warned_entry",false)) and float(enemy.speed)>0. and beat>=ceili((float(enemy.born)-.000001)/STEP_SECONDS) and (not enemy.has("march") or int(enemy.march.index)!=beat):
 			needs_plan=true; break
 	if not needs_plan: return
 	var clock=Time.get_ticks_usec() if profile_enabled else 0

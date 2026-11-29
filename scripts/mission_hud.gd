@@ -28,10 +28,11 @@ func _draw() -> void:
 	var rect=panel_rect();var width=rect.size.x;draw_style_box(style,rect)
 	var color: Color=game.planet_rules.accent
 	var caption=m.caption(game);var line_y=36.
-	var objective: Vector2=m.beacon if not m.complete() and m.available(game) else Vector2.INF
+	var objective: Vector2=m.objective_position(game) if not m.complete() and m.available(game) else Vector2.INF
 	if game.expedition.enabled:
 		line_y=56.
 		var hint=str(m.spec().hint)
+		if m.role()=="patrol" and not m.complete():hint=m.patrols.hint(float(game.music.timeline))
 		if m.planet=="mercury" and not m.complete():
 			var gap=game.player.distance_to(m.beacon)
 			match m.guard_phase:

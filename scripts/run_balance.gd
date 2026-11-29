@@ -19,11 +19,15 @@ const MERCURY_SWARM_SCALE=.82
 const MERCURY_FLAGSHIP_HP_SCALE=.85
 const INNER_SUPPLY={1:[125,150,180],2:[135,165,195],3:[145,175,215]}
 const EARTH_RELAY_RADIUS=690.
-const EARTH_INTERCEPTS=[10,15,21]
+const EARTH_INTERCEPTS=[10,19,28]
 const VENUS_ESCORT_RADIUS=335.
 const VENUS_ESCORT_SPEED=114.
-const MARS_NODE_HP=[210.,310.,420.]
-const MARS_CORE_HP=[550.,780.,1100.]
+const VENUS_TURN_ESCORT_RADIUS=200.
+const VENUS_TURN_SLOW_RADIUS=310.
+const SATURN_CALIBRATION=[14.,16.,18.,20.]
+const NEPTUNE_SCAN_SECONDS=12.
+const NEPTUNE_CONVOY_SPEED=105.
+const NEPTUNE_CORE_HP=2250.
 
 ## A fresh Venus escort opens at baseline. Later planets start half a tier
 ## apart; completed objectives increase ordinary reinforcement pressure.

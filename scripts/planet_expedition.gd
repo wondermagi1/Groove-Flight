@@ -16,7 +16,7 @@ const ROUTES={
 	"jupiter":{"size":Vector2(17600,15200),"points":[Vector2(-360,-780),Vector2(-1560,-1850),Vector2(1330,-3100)],"pressure":46,"spacing":2.6},
 	"saturn":{"size":Vector2(17800,15400),"points":[Vector2(300,-680),Vector2(1330,-1520),Vector2(-330,-2530),Vector2(-1510,-3680)],"pressure":44,"spacing":2.8},
 	"uranus":{"size":Vector2(16200,16600),"points":[Vector2(-240,-690),Vector2(-1040,-1840),Vector2(1180,-3080)],"pressure":48,"spacing":2.7},
-	"neptune":{"size":Vector2(18000,17400),"points":[Vector2(0,-590),Vector2(1140,-1760),Vector2(-1550,-3020),Vector2(1330,-4360)],"pressure":52,"spacing":2.5},
+	"neptune":{"size":Vector2(18000,17400),"points":[Vector2(0,-590),Vector2(1910,-2510),Vector2(-1550,-3500),Vector2(1330,-4890)],"pressure":52,"spacing":2.5},
 }
 var enabled=false
 var route: Dictionary={}
@@ -118,7 +118,8 @@ func advance_incursion(game) -> void:
 		crest=bool(timing.crest)
 	elif now<next_incursion:return
 	var pressure=clampf(float(game.mission.guard_elapsed)/game.BALANCE.BEACON_SECONDS,0.,1.) if defending else 0.
-	next_incursion=now+maxf(1.5,float(route.spacing)-stage*.23-pressure*.7)
+	var counterattack=game.active_planet=="earth" and game.mission.relay_counterattack()
+	next_incursion=now+maxf(1.5,float(route.spacing)-stage*.23-pressure*.7-(.5 if counterattack else 0.))
 	if crest:next_incursion=maxf(next_incursion,landing+2.)
 	var distance_limit=game.visible_world().grow(680.)
 	var nearby=0
@@ -133,6 +134,9 @@ func advance_incursion(game) -> void:
 	var rank=BALANCE.reinforcement_rank(int(game.planet_rules.planet_style),mini(stage,route.points.size()-1))
 	cap+=roundi(rank*7.)
 	batch+=roundi(rank*3.)
+	if counterattack:
+		cap+=7
+		batch+=4
 	if game.active_planet=="mercury":
 		cap=roundi(cap*game.BALANCE.MERCURY_SWARM_SCALE)
 		batch=roundi(batch*game.BALANCE.MERCURY_SWARM_SCALE)
@@ -142,7 +146,7 @@ func advance_incursion(game) -> void:
 	amount=mini(amount,game.MAX_ENEMIES-64-game.enemies.size()-reserved)
 	if amount>=5:
 		game.spawn_wave_group(amount,str(game.wave_profile().formation),false,landing,crest)
-	if stage>0 and bool(game.wave_profile().elite) and not game.elite_spawned and now-game.wave_start>7. and nearby<cap:
+	if game.active_planet!="mars" and stage>0 and bool(game.wave_profile().elite) and not game.elite_spawned and now-game.wave_start>7. and nearby<cap:
 		game.elite_spawned=not game.spawn_enemy("elite").is_empty()
 
 func _first_beacon_arrival(game,now: float) -> Dictionary:

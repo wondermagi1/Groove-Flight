@@ -1201,7 +1201,7 @@ func on_step(index: int,serial: int,deadline: float) -> void:
 	spawn_for_step(serial)
 	for enemy in enemies:
 		if enemy.hp<=0: continue
-		if enemy.kind=="elite" and posmod(serial+int(enemy.uid)*2,32)==0: enemy_fire(enemy)
+		if enemy.kind=="elite" and not enemy.has("mars_role") and posmod(serial+int(enemy.uid)*2,32)==0: enemy_fire(enemy)
 		if enemy.kind=="boss": boss_step(enemy,serial)
 	if free_music_run: return
 	if posmod(serial,16)==0:
@@ -1378,6 +1378,8 @@ func update_enemies(delta: float) -> void:
 				fx.burst(enemy.at,planet_rules.accent,56,480); fx.ring(enemy.at,planet_rules.accent,float(enemy.radius)*1.6,.7)
 				sound("metal",-12,.66); notice=PLANETS.planet(active_planet).bossname+" · 核心暴露"; notice_until=music.timeline+2.
 			enemy.phase=next_phase
+		elif enemy.has("mars_role"):
+			MISSION.MARS.update_fighter(self,enemy,music.timeline,delta)
 		elif SWARM.is_ordinary(enemy):
 			SWARM.update(enemy,music.timeline,player)
 		elif not FORMATION.update(enemy,music.timeline,delta,player):
@@ -1424,7 +1426,6 @@ func nearest(at: Vector2,exclude: Array=[]) -> Dictionary:
 	var selected: Dictionary={}; var distance=INF
 	for enemy in enemies:
 		if enemy.hp<=0 or exclude.has(enemy.uid): continue
-		if mission.shielded(enemy):continue
 		var d=at.distance_squared_to(enemy.at)
 		if d<distance: distance=d; selected=enemy
 	return selected
@@ -1698,15 +1699,11 @@ func update_bullets(frame_delta: float) -> void:
 		if dead: bullets.remove_at(i)
 		elif range_ended:
 			bullet.retiring=true; bullet.fade_age=0.; bullet.life=VISUALS.RANGE_FADE_SECONDS
-func hurt_enemy(enemy: Dictionary,damage: float,kind: String,context: Dictionary={},allow_procs: bool=true,visual_color: Color=Color.TRANSPARENT,source_point: Vector2=Vector2.INF) -> void:
+func hurt_enemy(enemy: Dictionary,damage: float,kind: String,context: Dictionary={},allow_procs: bool=true,visual_color: Color=Color.TRANSPARENT,_source_point: Vector2=Vector2.INF) -> void:
 	if damage<=0 or enemy.hp<=0 or state!="combat": return
-	if mission.shielded(enemy):
-		mission.siege_impact(self,enemy,true,player if source_point==Vector2.INF else source_point)
-		return
+	if MISSION.MARS.exposed(enemy,music.timeline):damage*=1.25
 	if enemy.kind=="boss" and not bool(context.get("structural",false)) and enemy.has("core_until") and music.timeline<float(enemy.core_until): damage*=1.5
 	var actual=minf(enemy.hp,damage); enemy.hp-=damage; enemy.flash=.09
-	if enemy.hp<=0. and mission.expedition and mission.planet=="mars" and bool(enemy.get("mission_node",false)):
-		mission.siege_impact(self,enemy,false,player)
 	receipt.hit(kind,context,actual,damage,enemy.hp<=0.)
 	var motion: Dictionary=context.get("trajectory",{})
 	if float(motion.get("conduct",0.))>0.:
@@ -1982,6 +1979,7 @@ func _draw() -> void:
 	for enemy in enemies:
 		if enemy.hp<=0: continue
 		if bool(enemy.get("mission_node",false)):continue
+		if enemy.has("mars_role"):MISSION.MARS.draw_attack(self,enemy,music.timeline)
 		var draw_bounds=visible_rect.grow(maxf(0.,float(enemy.radius)*1.8-140.)) if enemy.kind=="boss" else visible_rect
 		if not draw_bounds.has_point(enemy.at): continue
 		if enemy.has("boss_owner"):
@@ -2014,7 +2012,9 @@ func _draw() -> void:
 			MACHINE_ART.draw(self,enemy,int(enemy.get("machine_style",0)),music.timeline,pulse)
 		else: ART.draw_enemy(self,enemy.at,enemy.radius,enemy.angle,enemy.kind,enemy.flash,pulse)
 		_draw_formation_status(enemy,pulse)
-		if enemy.kind=="elite":
+		if enemy.has("mars_role"):
+			MISSION.MARS.draw_fighter(self,enemy,music.timeline)
+		elif enemy.kind=="elite":
 			draw_arc(enemy.at,enemy.radius*1.5,0,TAU*enemy.hp/enemy.max_hp,48,Color("ff9ab2"),3,true)
 	weapon_renderer.visible=true
 	weapon_renderer.update_projectiles(bullets,visible_rect,bool(settings.reduced_fx))

@@ -5,7 +5,7 @@ func live_shot(id: String) -> void:
 	game.ui.root_control.show()
 	game.ui.refresh()
 	var m=game.mission
-	game.camera.position=m.beacon
+	game.camera.position=m.objective_position(game)
 	game.camera.zoom=Vector2.ONE*1.35
 	game.camera.reset_smoothing()
 	game.camera.force_update_scroll()
@@ -82,30 +82,17 @@ func run() -> void:
 				game.hurt_enemy(outside,1000.,"pulse")
 				check(m.defended==4,"Outside kill leaves the relay dial intact")
 			"mars":
-				game.player=Vector2.ZERO
-				ticks(1.3)
-				var core=target()
-				check(not core.is_empty(),"Warned core arrived")
-				if core.is_empty():continue
-				game.player=m.beacon+Vector2(150,82)
-				game.camera.position=m.beacon;game.camera.reset_smoothing();game.camera.force_update_scroll()
-				var hp=float(core.hp)
-				var played=int(game.mixer.counters.played)
-				for i in range(8):
-					game.hurt_enemy(core,12.,"pulse",{},true,Color.WHITE,m.beacon+Vector2(-100,0))
-				check(core.hp==hp and is_equal_approx(absf(core.field_bearing),PI) and game.mixer.counters.played==played+1,"Eight shield impacts yield one deflection and zero damage")
-				game.hurt_enemy(m.siege_nodes[0],2000.,"pulse")
-				check(m.shielded(core),"One live generator still shields the core")
+				game.player=m.beacon+Vector2(0.,405.)
+				ticks(1.8)
+				check(m.patrols.fighters.size()==1,"Warned interceptor arrived")
+				if m.patrols.fighters.is_empty():continue
+				var fighter=m.patrols.fighters[0]
+				game.player=Vector2(fighter.at)+Vector2(210,116)
+				var hp=float(fighter.hp)
+				game.hurt_enemy(fighter,12.,"pulse")
+				check(is_equal_approx(fighter.hp,hp-12.),"Mars fighter takes live weapon damage")
 		game.music.timeline+=.095
 		await live_shot(id)
-		if id=="mars":
-			var core=target()
-			game.hurt_enemy(m.siege_nodes[1],2000.,"pulse")
-			check(not m.shielded(core) and game.fx.marks.any(func(mark):return mark.kind=="ring" and mark.at==core.at and mark.reach==145.),"Last generator opens the iris with a core-centered fracture")
-			var before=float(core.hp)
-			game.hurt_enemy(core,12.,"pulse")
-			check(core.hp==before-12.,"Exposed core accepts real weapon damage")
-			await live_shot("mars-open")
 	check(facts.venus.perfect_sha!=facts.earth.perfect_sha and facts.earth.perfect_sha!=facts.mars.perfect_sha and facts.venus.perfect_sha!=facts.mars.perfect_sha,"Each of the three songs has its own strike")
 	start("mercury")
 	check(game.mixer.rhythm_bank.perfect==game.mixer.RHYTHM_SFX.bank().perfect,"Returning to Mercury restores its original hit")
