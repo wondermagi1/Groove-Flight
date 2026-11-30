@@ -16,7 +16,8 @@ const VISUALS=preload("res://scripts/weapon_visuals.gd")
 const GROWTH=preload("res://scripts/projectile_growth.gd")
 const ENERGY=preload("res://scripts/energy_arsenal.gd")
 const SALVOS=preload("res://scripts/salvo_patterns.gd")
-const ACTIVE_WEAPON_IDS=["pulse","scatter","beam","missile","nova","chain","rail","pulse_needle","scatter_prism","beam_split","rail_horizon","recorded_heavy","gilded_helix","weave_cross","crown_orbit","stern_fan","dawn_fan","tidal_weave","firefly_rain","kaleidoscope","arc_bough","chain_loop","laser_fan","laser_crown"]
+const EMISSION=preload("res://scripts/weapon_emission.gd")
+const ACTIVE_WEAPON_IDS=["pulse","scatter","beam","missile","nova","chain","rail","pulse_needle","scatter_prism","beam_split","rail_horizon","recorded_heavy","gilded_helix","weave_cross","crown_orbit","stern_fan","dawn_fan","tidal_weave","firefly_rain","kaleidoscope","arc_bough","chain_loop","laser_fan","laser_crown","rail_rift","missile_skein","nova_tide","orbit_shear","laser_gate","arc_relay"]
 ## Generated from audio/instruments/CHAMBER_PALETTE.json by build_chamber_instruments.py.
 const INSTRUMENTS={"pulse":"延音中音钢琴","scatter":"明亮延音钢琴","beam":"清晰弓头小提琴","missile":"温暖低音钢琴","nova":"圆润中音钢琴","chain":"柔和高音竖琴","rail":"厚弓大提琴","pulse_needle":"清亮高音钢琴","scatter_prism":"珠光钢琴","beam_split":"绵奏中提琴","rail_horizon":"深色低音钢琴","recorded_heavy":"厚实中低音钢琴","gilded_helix":"明亮三角钢琴","weave_cross":"轻巧断奏钢琴","crown_orbit":"通透竖琴","stern_fan":"温暖中音竖琴","dawn_fan":"柔亮高音钢琴","tidal_weave":"绵奏高音小提琴","firefly_rain":"绵长高音竖琴","kaleidoscope":"珠光高音三角钢琴","arc_bough":"清晰高音单簧管","chain_loop":"温暖低音单簧管","laser_fan":"轻巧高音长笛","laser_crown":"饱满中音长笛"}
 const INSTRUMENT_ROOTS={"pulse":60,"scatter":67,"beam":60,"missile":48,"nova":63,"chain":72,"rail":48,"pulse_needle":72,"scatter_prism":67,"beam_split":55,"rail_horizon":36,"recorded_heavy":43,"gilded_helix":60,"weave_cross":72,"crown_orbit":72,"stern_fan":60,"dawn_fan":67,"tidal_weave":67,"firefly_rain":75,"kaleidoscope":79,"arc_bough":67,"chain_loop":55,"laser_fan":72,"laser_crown":60}
@@ -135,7 +136,7 @@ static func _build() -> void:
 	for id in EXPEDITION_NEW_ITEMS:
 		_lookup[id].unique=true
 		_lookup[id].refinable=false
-	assert(_records.size()==264,"Arsenal catalogue size")
+	assert(_records.size()==270,"Arsenal catalogue size")
 
 static func _build_weapons() -> void:
 	# id, name, family, damage, count, speed, life, spread(rad), pierce,
@@ -187,7 +188,13 @@ static func _build_weapons() -> void:
 		["arc_bough","鸣雷枝杈","chain",11.,2,1600.,.7,0.,0,0.,0.,3,1,2,1,25,"sine",.2,.5,0,0.],
 		["chain_loop","风暴回路","chain",24.,4,1600.,1.,0.,0,0.,0.,4,4,3,2,43,"sine",.2,.5,0,0.],
 		["laser_fan","曦光束阵","beam",6.2,3,1900.,.8,.95,2,0.,0.,0,1,2,1,23,"sine",.2,.5,0,0.],
-		["laser_crown","穹光轮舞","beam",13.,12,2000.,1.2,TAU,5,0.,0.,0,6,3,2,48,"sine",.2,.5,0,0.]
+		["laser_crown","穹光轮舞","beam",13.,12,2000.,1.2,TAU,5,0.,0.,0,6,3,2,48,"sine",.2,.5,0,0.],
+		["rail_rift","裂帛轨阵","rail",9.,8,1160.,1.2,.34,2,0.,0.,0,1,2,1,25,"sine",.2,.5,0,0.],
+		["missile_skein","双翼追猎群","missile",15.,6,560.,2.4,.44,0,58.,4.6,0,3,2,1,27,"sine",.2,.5,0,0.],
+		["nova_tide","星潮震荡环","nova",5.4,30,680.,2.,TAU,1,0.,0.,0,4,3,2,41,"sine",.2,.5,0,0.],
+		["orbit_shear","赤弧交刃","orbit",5.2,10,245.,2.8,TAU,3,0.,0.,0,2,2,1,25,"sine",.2,.5,0,0.],
+		["laser_gate","琥珀光闸","beam",11.,6,1850.,.8,.58,1,0.,0.,0,3,2,2,36,"sine",.2,.5,0,0.],
+		["arc_relay","极光长链","chain",18.,3,1700.,.8,0.,0,0.,0.,6,3,3,2,37,"sine",.2,.5,0,0.]
 	]
 	var recorded_voices={"recorded_crude":"rec_crude","recorded_ballistic":"rec_ballistic"}
 	var recorded_sources={
@@ -274,21 +281,33 @@ static func _build_weapons() -> void:
 			data.tags.append("歌曲成绩驱动弹量")
 			if str(data.family)!="orbit": data.life*=1.3
 			if str(data.id)=="kaleidoscope": data.life=float(SALVOS.PROFILES.kaleidoscope.reach)/float(data.speed)
+			if data.get("salvo",{}).has("exact_reach"): data.life=float(data.salvo.reach)/float(data.speed)
 			if ENERGY.handles(str(data.id)): data.life=float(ENERGY.PROFILES[str(data.id)].reach)/float(data.speed)
 			data.visual=VISUALS.profile(str(data.id)).duplicate()
 			data.visual_class="feather_projectile" if str(data.id) in VISUALS.STANDARD_IDS else {"beam":"laser_beam","chain":"electric_arc","missile":"missile_shell","nova":"energy_orb","orbit":"orbital_guard","scatter":"laser_beam"}.get(str(data.family),str(data.family))
-			if str(data.id) in ["laser_fan","laser_crown"]: data.refraction_base=1 if str(data.id)=="laser_fan" else 2
+			if data.visual_class=="laser_beam": data.refraction_base=int(ENERGY.PROFILES.get(str(data.id),{}).get("refractions",0))
 			if data.visual.has("color"): data.color=data.visual.color
 			if NEW_INSTRUMENTS.has(str(data.id)): data.tags.append("舰队弹幕")
 		data.detail=weapon_description(data)
 		_add(data)
+
+static func weapon_range_text(data: Dictionary,actual: Dictionary={}) -> String:
+	var kind=str(data.id)
+	var stats=data if actual.is_empty() else actual
+	if str(data.get("visual_class",""))=="orbital_guard":
+		var rings=SALVOS.coverage(kind,Vector2.UP,int(stats.count),0.)
+		return "环绕外缘约 %d · 驻留 %.1f 秒"%[roundi(float(rings.back().radius)),float(stats.life)]
+	var reach=EMISSION.weapon_reach(float(stats.speed),float(stats.life))
+	if str(data.get("visual_class",""))=="electric_arc":
+		return "锁定 %d · 跳距 %d"%[roundi(reach),roundi(ENERGY.hop_range(kind,reach))]
+	return "有效射程 %d"%roundi(reach)
 
 static func weapon_description(data: Dictionary) -> String:
 	var parts: Array[String]=["每%d小节在所在拍触发"%int(data.charge),"单发伤害%s × %d"%[_number(data.damage),int(data.count)],"弹速%s / 寿命%s秒"%[_number(data.speed),_number(data.life)]]
 	if str(data.get("visual_class",""))=="laser_beam": parts=["每%d轮开火，基础%d束激光"%[int(data.charge),int(data.count)],"单段伤害%s"%_number(data.damage),"基础折射%d次，每1点能量增加1次（上限64）"%int(data.get("refraction_base",0)),"全部折射共用总射程，每次折射后保留86%伤害"]
 	elif str(data.get("visual_class",""))=="electric_arc": parts=["每%d轮开火，基础%d条根链"%[int(data.charge),int(data.count)],"传导伤害%s，基础传导%d次"%[_number(data.damage),int(data.bounces)],"每5点能量增加1次传导（上限32），击杀后向最近3个可用敌人分流，同次电流不重复命中"]
 	if data.has("salvo"):
-		parts.append(str(data.salvo.label)+("；基础弹道射程%s"%_number(data.salvo.reach) if float(data.salvo.reach)>0. else "；展开为多层宽幅环绕防线"))
+		parts.append(str(data.salvo.get("detail",data.salvo.label)))
 	if str(data.get("emission",""))=="prism_cross": parts.append("机头前方朝四个斜角展开多排彩色U形羽流；每颗实体弹独立喷射、弯转并留下柔光尾迹，到有效射程后才缩小消散")
 	elif str(data.get("emission",""))=="hull_broadside": parts.append("从机翼左右两侧同时发射并排弹列；总弹数分配到两侧，奇数额外弹逐轮交替；保持机身朝向")
 	elif str(data.get("emission",""))=="stern_fan": parts.append("从机尾向后展开多排彩色U形扇面；左翼绿黄、中央橙黄、右翼粉紫；达到有效射程后才缩小并淡出")
@@ -298,7 +317,7 @@ static func weapon_description(data: Dictionary) -> String:
 	elif str(data.get("emission",""))=="forward_rain": parts.append("前方错峰喷出绿黄橙粉紫彩虹羽弹，与尾羽同色系；出膛较慢后渐加速，喷口按列柔和扫动")
 	elif str(data.get("emission",""))=="kaleidoscope": parts.append("自身甩出六瓣旋转花海；装备期间同轨自由飞行的实体弹都采用该甩射形式，各自弹数、伤害、充能和声音保留，可与西风叠加")
 	if ENERGY.handles(str(data.id)):
-		parts.append({"arc_bough":"多根电链沿目标分叉，按距离依次传导；每次齐射同一敌人只结算一次","chain_loop":"依次连接多组目标形成闭合回路，回流光弧不重复伤害","laser_fan":"机头展开扇形脉冲激光，按实际光束和穿透顺序命中","laser_crown":"在发射点向四周分段旋转扫射，后续光束在各自出现时才结算伤害"}[str(data.id)])
+		parts.append(str(ENERGY.PROFILES[str(data.id)].detail))
 	if str(data.id)=="gilded_helix": parts.append("金色羽状弹向四周展开并弯转，形成双层螺旋弹幕")
 	elif str(data.id)=="weave_cross": parts.append("四个方向同时射出彩色编织弹流，弹道左右交错")
 	elif str(data.id)=="crown_orbit": parts.append("星冕弹形成三至八层防线，各自呼吸、环绕并带惯性跟随战机")

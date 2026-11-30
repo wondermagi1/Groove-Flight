@@ -2,8 +2,10 @@ extends RefCounted
 ## Class profiles and independent flight dynamics. Hit resolution lives in main.
 const FIELDS=preload("res://scripts/projectile_fields.gd")
 const PALETTE=[Color("ffe98a"),Color("8effb5"),Color("57eaff"),Color("b99aff"),Color("ff8bd7"),Color("ffba79")]
-const STANDARD_IDS=["pulse","scatter","rail","pulse_needle","rail_horizon","recorded_heavy","gilded_helix","weave_cross","stern_fan","scatter_prism","beam_split","dawn_fan","tidal_weave","firefly_rain","kaleidoscope"]
-const MOVING_IDS=STANDARD_IDS+["missile","nova","crown_orbit"]
+const STANDARD_IDS=["pulse","scatter","rail","pulse_needle","rail_horizon","recorded_heavy","gilded_helix","weave_cross","stern_fan","scatter_prism","beam_split","dawn_fan","tidal_weave","firefly_rain","kaleidoscope","rail_rift"]
+const ORBIT_IDS=["crown_orbit","orbit_shear"]
+const MISSILE_IDS=["missile","missile_skein"]
+const MOVING_IDS=STANDARD_IDS+MISSILE_IDS+ORBIT_IDS+["nova","nova_tide"]
 # Preserve the chosen gold-helix material across all feather projectiles.
 const STANDARD={"style":1,"size":Vector2(48,16),"tail":165.,"width":3.2,"variant":.92,"trail_alpha":.36}
 const RANGE_FADE_SECONDS=1.5
@@ -32,7 +34,13 @@ const PROFILES={
 	"arc_bough":{"size":Vector2(48,10),"tail":190.,"width":3.,"color":Color("a9b9ff")},
 	"chain_loop":{"size":Vector2(52,12),"tail":210.,"width":4.,"color":Color("f18ddd")},
 	"laser_fan":{"size":Vector2(68,12),"tail":245.,"width":4.,"color":Color("8df5e3")},
-	"laser_crown":{"size":Vector2(85,16),"tail":290.,"width":6.,"color":Color("ffdc91")}
+	"laser_crown":{"size":Vector2(85,16),"tail":290.,"width":6.,"color":Color("ffdc91")},
+	"rail_rift":{"color":Color("e3aaff")},
+	"missile_skein":{"size":Vector2(46,17),"tail":205.,"width":3.5,"color":Color("faaa75")},
+	"nova_tide":{"size":Vector2(29,24),"tail":150.,"width":2.9,"trail_alpha":.38,"color":Color("527fff")},
+	"orbit_shear":{"style":7,"size":Vector2(44,34),"tail":110.,"width":3.1,"trail_alpha":.40,"color":Color("ff728e")},
+	"laser_gate":{"color":Color("ffae56")},
+	"arc_relay":{"color":Color("bdff71")}
 }
 
 static func profile(id: String) -> Dictionary:
@@ -64,7 +72,7 @@ static func individualize(bullet: Dictionary,index: int,time: float,uid: int,ser
 		var angular_gap=TAU/maxf(1.,float(bullet.get("volley_count",12)))
 		nozzle=clampf(nozzle,-angular_gap*.14,angular_gap*.14); jitter*=.3
 	axis=axis.rotated((nozzle+jitter)*strength)
-	if kind!="crown_orbit": bullet.at+=side*(_grain(seed,3)-.5)*7.+axis*(_grain(seed,4)-.5)*4.
+	if kind not in ORBIT_IDS: bullet.at+=side*(_grain(seed,3)-.5)*7.+axis*(_grain(seed,4)-.5)*4.
 	bullet.launch_delay=delay; bullet.flight_seed=seed; bullet.flight_axis=axis
 	bullet.flight_mass=.82+_grain(seed,5)*.43
 	bullet.flight_phase=_grain(seed,6)*TAU; bullet.flight_frequency=2.7+_grain(seed,7)*2.4
@@ -89,16 +97,17 @@ static func individualize(bullet: Dictionary,index: int,time: float,uid: int,ser
 		bullet.at=anchor+Vector2.from_angle(float(bullet.orbit_angle))*float(bullet.orbit_radius)
 		bullet.orbit_base_radius=bullet.orbit_radius; bullet.orbit_center=anchor
 		bullet.orbit_follow_gain=(13.+_grain(seed,16)*5.)/float(bullet.flight_mass)
-	if kind=="missile": bullet.homing=float(bullet.get("homing",0.))*(.85+_grain(seed,14)*.3)
+	if kind=="orbit_shear": bullet.orbit_follow_gain=(8.+_grain(seed,16)*3.)/float(bullet.flight_mass)
+	if kind in MISSILE_IDS: bullet.homing=float(bullet.get("homing",0.))*(.85+_grain(seed,14)*.3)
 	var tint=Color(bullet.color)
 	bullet.color=Color.from_hsv(fposmod(tint.h+(_grain(seed,12)-.5)*.035,1.),tint.s,tint.v,tint.a)
 	bullet.trail_points=[Vector2(bullet.at)]; bullet.trail_clock=0.
 
 static func _flight_step(bullet: Dictionary,delta: float) -> Vector2:
 	if not bullet.has("flight_mass") or bool(bullet.get("retiring",false)): return Vector2.ZERO
-	if str(bullet.kind)=="crown_orbit": return Vector2.ZERO
+	if str(bullet.kind) in ORBIT_IDS: return Vector2.ZERO
 	var before: Vector2=bullet.v; var axis=Vector2(bullet.flight_axis)
-	if str(bullet.kind) in ["gilded_helix","nova"] or float(bullet.get("homing",0.))>0.: axis=before.normalized()
+	if str(bullet.kind) in ["gilded_helix","nova","nova_tide"] or float(bullet.get("homing",0.))>0.: axis=before.normalized()
 	var side=axis.orthogonal(); var age=float(bullet.age); var phase=float(bullet.flight_phase)
 	var mass=float(bullet.flight_mass); var frequency=float(bullet.flight_frequency)
 	var force=side*(float(bullet.flight_sway)*(sin(age*frequency+phase)+.32*sin(age*frequency*.53+phase*1.7))-before.dot(side)*float(bullet.flight_drag)-float(bullet.flight_lateral)*.65)
@@ -130,7 +139,12 @@ static func orbit_target(bullet: Dictionary,player: Vector2,delta: float) -> Vec
 	bullet.orbit_radius=base*(1.+.035*sin(age*1.45+phase)+.015*sin(age*2.3+phase*1.7))
 	var center=Vector2(bullet.get("orbit_center",player))
 	center=center.lerp(player,1.-exp(-float(bullet.get("orbit_follow_gain",15.))*delta)); bullet.orbit_center=center
-	return center+Vector2.from_angle(float(bullet.orbit_angle))*float(bullet.orbit_radius)
+	return center+orbit_offset(bullet)
+
+static func orbit_offset(bullet: Dictionary) -> Vector2:
+	var offset=Vector2.from_angle(float(bullet.orbit_angle))
+	offset.y*=float(bullet.get("orbit_flatten",1.))
+	return offset.rotated(float(bullet.get("orbit_tilt",0.)))*float(bullet.orbit_radius)
 
 static func setup(bullet: Dictionary,kind: String,index: int,count: int,player: Vector2,time: float) -> void:
 	if kind=="gilded_helix":

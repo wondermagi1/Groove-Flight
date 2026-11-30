@@ -3,10 +3,12 @@ extends RefCounted
 ## ray counts/chain hops stay on the shared entitlement,never per-frame damage.
 const EMISSION=preload("res://scripts/weapon_emission.gd")
 const PROFILES={
-	"arc_bough":{"label":"分叉跳链","reach":1100.,"hop":360.,"width":5.,"duration":.22,"propagation":.035},
-	"chain_loop":{"label":"闭合回路","reach":1450.,"hop":480.,"width":7.,"duration":.30,"propagation":.045},
-	"laser_fan":{"label":"扇形脉冲","reach":1500.,"width":5.5,"duration":.24,"deployment":0.},
-	"laser_crown":{"label":"环形分段扫射","reach":2200.,"width":9.,"duration":.34,"deployment":.42}}
+	"arc_bough":{"label":"分叉跳链","reach":1100.,"hop":360.,"width":5.,"duration":.22,"propagation":.035,"detail":"多根电链沿目标分叉，按距离依次传导；每次齐射同一敌人只结算一次"},
+	"chain_loop":{"label":"闭合回路","reach":1450.,"hop":480.,"width":7.,"duration":.30,"propagation":.045,"detail":"依次连接多组目标形成闭合回路，回流光弧不重复伤害"},
+	"laser_fan":{"label":"扇形脉冲","reach":1500.,"width":5.5,"duration":.24,"deployment":0.,"refractions":1,"detail":"机头展开扇形脉冲激光，按实际光束和穿透顺序命中"},
+	"laser_crown":{"label":"环形分段扫射","reach":2200.,"width":9.,"duration":.34,"deployment":.42,"refractions":2,"detail":"在发射点向四周分段旋转扫射，后续光束在各自出现时才结算伤害"},
+	"laser_gate":{"label":"双翼交叉光闸","reach":1750.,"width":6.4,"duration":.28,"deployment":.32,"refractions":1,"detail":"两翼成对依次开启交叉光闸，每组光束在自身出现时结算命中、穿透和折射"},
+	"arc_relay":{"label":"远距接力","reach":1540.,"hop":650.,"width":6.,"duration":.26,"propagation":.045,"travel_speed":5200.,"attenuation":.92,"detail":"跨过较宽的敌群空隙，距离越远传导越迟；每向后传一段保留92%伤害"}}
 const CELL=256.
 var jobs: Array=[]
 var visuals: Array=[]
@@ -23,14 +25,30 @@ static func profile_for(kind: String,count: int=1) -> Dictionary:
 	if PROFILES.has(kind): return PROFILES[kind]
 	return {"width":EMISSION.beam_width(count),"duration":.22,"deployment":0.,"propagation":.035}
 
+static func hop_range(kind: String,reach: float) -> float:
+	var profile=profile_for(kind)
+	return float(profile.hop)*clampf(reach/float(profile.reach),.2,2.) if profile.has("hop") else reach*.55
+
 static func rays(kind: String,origin: Vector2,direction: Vector2,count: int,spread: float,time: float) -> Array:
 	var result: Array=[]
+	var deployment=float(profile_for(kind,count).get("deployment",0.))
 	for index in range(count):
+		if kind=="laser_gate":
+			var pair=index/2
+			var pairs=ceili(float(count)/2.)
+			var fraction=float(pair)/maxf(1.,pairs-1)
+			var side=direction.orthogonal()
+			var wing=0. if count==1 else (1. if index%2==0 else -1.)
+			var start=origin+side*wing*(74.+fraction*22.)
+			var center_angle=(fraction-.5)*spread if pairs>1 else 0.
+			var focus=origin+direction.rotated(center_angle)*(420.+fraction*180.)
+			result.append({"a":start,"axis":(focus-start).normalized(),"delay":minf(deployment,pair*.055)})
+			continue
 		var t=float(index)/maxf(1.,count-1)
 		var angle=direction.angle()+((t-.5)*spread if kind!="laser_crown" else index*TAU/count+sin(time*.7)*.12)
 		var offset=direction.orthogonal()*((float(index%5)-2.)*3. if kind=="laser_fan" else 0.)
 		var start=EMISSION.beam_origin(origin,direction,index,count) if kind=="beam" else origin+offset
-		result.append({"a":start,"axis":Vector2.from_angle(angle),"delay":t*float(profile_for(kind,count).deployment)})
+		result.append({"a":start,"axis":Vector2.from_angle(angle),"delay":t*deployment})
 	return result
 
 func _push(job: Dictionary) -> void:
@@ -85,8 +103,10 @@ func fire(game,trigger: Dictionary,context: Dictionary,origin: Vector2,direction
 	else:
 		var roots=game.enemies.filter(func(enemy):return float(enemy.hp)>0. and not cast.taken.has(int(enemy.uid)) and origin.distance_squared_to(enemy.at)<=reach*reach)
 		roots.sort_custom(func(a,b):return origin.distance_squared_to(a.at)<origin.distance_squared_to(b.at))
-		cast.hop=float(profile.get("hop",reach*.55))*(clampf(reach/float(profile.reach),.2,2.) if profile.has("reach") else 1.)
-		for index in range(mini(count,roots.size())): _edge(cast,roots[index],-1,1,-1,now)
+		cast.hop=hop_range(kind,reach)
+		for index in range(mini(count,roots.size())):
+			var delay=minf(.22,index*.039) if kind=="arc_relay" else 0.
+			_edge(cast,roots[index],-1,1,-1,now+delay)
 	step(game,now)
 
 func _grid(game) -> Dictionary:
@@ -145,15 +165,19 @@ func step(game,now: float) -> void:
 		if a.distance_to(b)>distance: cast.taken.erase(uid); stats.cancelled+=1; continue
 		cast.outcomes[int(job.token)]={"at":b,"uid":uid}; cast.visited[uid]=true
 		_packet(a,b,cast,int(job.index),true,now); stats.edges+=1
-		game.hurt_enemy(enemy,float(cast.damage),str(cast.kind),cast.context,true,cast.color,a)
-		var depth=int(job.depth); var killed=float(enemy.hp)<=0.
+		var depth=int(job.depth)
+		var attenuation=float(cast.profile.get("attenuation",1.))
+		game.hurt_enemy(enemy,float(cast.damage)*pow(attenuation,depth-1),str(cast.kind),cast.context,true,cast.color,a)
+		var killed=float(enemy.hp)<=0.
 		if depth>=int(cast.hops): _close(cast,job,b,now); continue
 		var branches=3 if killed else (2 if str(cast.kind)=="arc_bough" else 1)
 		var selected: Array=[]
 		for branch in range(branches):
 			var target=_loop_next(grid,b,cast,job) if str(cast.kind)=="chain_loop" and not killed else _candidate(grid,b,cast.taken,float(cast.hop))
 			if target.is_empty(): break
-			if _edge(cast,target,int(job.token),depth+1,int(job.root),now+float(cast.profile.get("propagation",.035))): selected.append(int(target.uid))
+			var delay=float(cast.profile.get("propagation",.035))
+			if cast.profile.has("travel_speed"): delay+=b.distance_to(Vector2(target.at))/float(cast.profile.travel_speed)
+			if _edge(cast,target,int(job.token),depth+1,int(job.root),now+delay): selected.append(int(target.uid))
 		if killed and not selected.is_empty():
 			stats.death_forks+=1; last_fork={"from":uid,"at":b,"targets":selected,"depth":depth}
 		if selected.is_empty(): _close(cast,job,b,now)

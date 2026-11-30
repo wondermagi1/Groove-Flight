@@ -497,6 +497,10 @@ func make_shop(rng: RandomNumberGenerator,wave: int,excluded: Array=[],weapon_co
 	var luck=float(stats().luck)
 	var owned: Array=[]
 	for module in modules: owned.append(str(module.kind))
+	var displayed_classes: Dictionary={}
+	for id in excluded:
+		var row=C.item(str(id))
+		if str(row.get("category",""))=="weapon": displayed_classes[str(row.visual_class)]=true
 	while result.size()<weapon_count+item_count and not pool.is_empty():
 		# Luck changes the odds within the wave's unlocked rarity pool. It never
 		# bypasses that unlock or creates duplicate offers within one shop.
@@ -526,12 +530,18 @@ func make_shop(rng: RandomNumberGenerator,wave: int,excluded: Array=[],weapon_co
 				if str(pool[candidate].id)==featured_item: preferred=[candidate]; break
 		if not preferred.is_empty(): candidates=preferred
 		if candidates.is_empty(): break
-		for candidate in candidates: total+=(1.+float(pool[candidate].rarity)*luck*.04)*PATHS.affinity(str(pool[candidate].id),owned)
-		var roll=rng.randf()*total; var index=candidates[-1]
+		var weights: Array[float]=[]
 		for candidate in candidates:
-			roll-=(1.+float(pool[candidate].rarity)*luck*.04)*PATHS.affinity(str(pool[candidate].id),owned)
-			if roll<=0.: index=candidate; break
+			var row: Dictionary=pool[candidate]
+			var weight=(1.+float(row.rarity)*luck*.04)*PATHS.affinity(str(row.id),owned)
+			if wants_weapon and not displayed_classes.is_empty() and not displayed_classes.has(str(row.get("visual_class",""))): weight*=2.25
+			weights.append(weight);total+=weight
+		var roll=rng.randf()*total; var index=candidates[-1]
+		for i in range(candidates.size()):
+			roll-=weights[i]
+			if roll<=0.: index=candidates[i]; break
 		var row: Dictionary=pool[index]; pool.remove_at(index)
+		if wants_weapon: displayed_classes[str(row.get("visual_class",""))]=true
 		var price=BALANCE.expedition_price(row,wave,expedition_planet) if expedition_planet>=0 else maxi(1,roundi(float(row.cost)*(1.+.025*maxi(0,wave-1))*maxf(.01,price_scale)))
 		result.append({"id":str(row.id),"price":price,"sold":false,"locked":false})
 	return result

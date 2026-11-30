@@ -1,0 +1,18 @@
+{
+  "version": "0.85.0-arsenal-expansion",
+  "date": "2026-11-30",
+  "engine": "Godot 4.7.2",
+  "verified_backup": "21fa3cd6684f54c4b710b04510b6dfcd2b76554d",
+  "scripted_checks": {"v85_arsenal": 399, "v84_endless": 76, "v82_playability": 17},
+  "active_visual_classes": {"feather_projectile": 16, "missile_shell": 2, "energy_orb": 2, "orbital_guard": 2, "laser_beam": 4, "electric_arc": 4},
+  "observed_first_salvos_at_50_100_120_percent": {
+    "rail_rift": [5, 10, 12],
+    "missile_skein": [4, 8, 9],
+    "nova_tide": [17, 34, 40],
+    "orbit_shear": [6, 12, 14],
+    "laser_gate": [5, 10, 12],
+    "arc_relay": [3, 7, 8]
+  },
+  "new_weapons_observed_in_campaign_and_endless_shops": 6,
+  "manual_campaign_or_endless_balance_playtest": false
+}

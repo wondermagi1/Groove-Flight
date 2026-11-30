@@ -56,6 +56,30 @@ static func _barrel(canvas: CanvasItem,at: Vector2,length_value: float,width: fl
 
 static func _weapon(canvas: CanvasItem,data: Dictionary,accent: Color,alpha: float) -> void:
 	var id: String=str(data.id)
+	if id=="laser_gate" or id=="rail_rift":
+		_plate(canvas,Vector2(-34,-21),Vector2(30,42),accent)
+		for wing in [-1.,1.]:
+			var start=Vector2(-16,wing*18.);var finish=Vector2(36,-wing*7.)
+			canvas.draw_line(start,finish,Color(STEEL,alpha),7.,true)
+			canvas.draw_line(start,finish,accent,2.5,true)
+			canvas.draw_circle(start,5.,Color(EDGE,alpha));canvas.draw_circle(start,2.5,accent.lightened(.6))
+		canvas.draw_circle(Vector2(21,0),4.,accent.lightened(.7))
+		return
+	if id=="arc_relay":
+		var nodes=[Vector2(-39,11),Vector2(-17,-12),Vector2(8,6),Vector2(37,-18)]
+		canvas.draw_polyline(PackedVector2Array(nodes),accent,2.8,true)
+		for point in nodes:
+			_plate(canvas,point-Vector2(6,6),Vector2(12,12),accent)
+			canvas.draw_circle(point,2.5,accent.lightened(.65))
+		return
+	if id=="orbit_shear":
+		for angle in [-.72,.72]:
+			var ring=PackedVector2Array()
+			for i in range(49): ring.append((Vector2.from_angle(i*TAU/48.)*Vector2(39,15)).rotated(angle))
+			canvas.draw_polyline(ring,accent,2.6,true)
+			canvas.draw_circle(Vector2(30,0).rotated(angle),4.,accent.lightened(.5))
+		canvas.draw_circle(Vector2.ZERO,7.,Color(EDGE,alpha));canvas.draw_circle(Vector2.ZERO,3.,accent)
+		return
 	if id in ["arc_bough","chain_loop"]:
 		_plate(canvas,Vector2(-20,-15),Vector2(40,30),accent)
 		var points=[Vector2(-32,16),Vector2(-10,-5),Vector2(7,14),Vector2(30,-20)] if id=="arc_bough" else [Vector2(-28,0),Vector2(-8,-25),Vector2(25,-9),Vector2(18,22),Vector2(-28,0)]
@@ -127,7 +151,7 @@ static func _weapon(canvas: CanvasItem,data: Dictionary,accent: Color,alpha: flo
 				_poly(canvas,[Vector2(9,y-5),Vector2(29,y-3),Vector2(34,y),Vector2(29,y+3),Vector2(9,y+5)],accent.lightened(.65))
 			for index in range(3+variant): canvas.draw_rect(Rect2(-29+index*10,-17,5,32),Color(EDGE,alpha))
 		"missile":
-			var rockets: int=3 if id=="missile_swarm" else 1
+			var rockets: int=3 if id=="missile_swarm" else (2 if id=="missile_skein" else 1)
 			for index in range(rockets):
 				var y: float=(index-(rockets-1)*.5)*16.
 				_rocket(canvas,Vector2(-4,y),accent,1.2 if id=="missile_siege" else .9)
@@ -141,6 +165,7 @@ static func _weapon(canvas: CanvasItem,data: Dictionary,accent: Color,alpha: flo
 			for index in range(spokes):
 				var radial: Vector2=Vector2.from_angle(index*TAU/spokes)
 				canvas.draw_line(radial*18,radial*25,accent,5.,true)
+			if id=="nova_tide": canvas.draw_arc(Vector2.ZERO,34.,.2,TAU-.32,40,Color("91efff",alpha),2.2,true)
 		"chain":
 			_plate(canvas,Vector2(-34,-10),Vector2(45,22),accent)
 			for index in range(3 if variant else 2):

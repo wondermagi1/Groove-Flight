@@ -761,19 +761,19 @@ func _update_detail() -> void:
 			actual=row.duplicate(true); actual.growth=projectile_preview(str(row.id),detail_level); actual.count=actual.growth.count
 		_detail_text("所在拍预览 · 第 %d 格" % (head % 8 + 1) if head >= 0 else "基础参数", 18, row.color)
 		if actual.has("growth"):
-			_detail_text("每次发射 %d %s"%[int(actual.count),"束" if str(row.family) in ["beam","chain"] and str(row.get("visual_class",""))!="feather_projectile" else "发"],26,DATA.quality_color(row,detail_level))
+			var unit={"laser_beam":"束","electric_arc":"条根链"}.get(str(row.get("visual_class","")),"发")
+			_detail_text("100%%弹量 · %d %s"%[int(actual.count),unit],26,DATA.quality_color(row,detail_level))
 			_detail_text(DATA.GROWTH.formula(actual.growth),18,DATA.quality_color(row,int(module.get("level",1))))
 			if bool(actual.growth.capped): _detail_text("已达单次发射上限 %d"%int(actual.growth.cap),16,Color("ffd478"))
 
 		if str(row.get("visual_class",""))=="laser_beam":
 			_detail_text("单段伤害 %.1f · %d束\n折射 %d次 · 每1点能量+1次\n穿透 %d次 · %d轮充能"%[float(actual.get("damage",row.damage)),int(actual.count),int(actual.get("refractions",row.get("refraction_base",0))),int(actual.pierce),int(actual.charge)],18)
-			_detail_text("光束射程 %.0f · 折射共用总行程\n每次折射后保留86%%伤害"%game.EMISSION.weapon_reach(float(actual.get("speed",row.speed)),float(actual.get("life",row.life))),17,Color("aacdbd"))
+			_detail_text("折射共用总行程 · 每次折射后保留86%伤害",17,Color("aacdbd"))
 		elif str(row.get("visual_class",""))=="electric_arc":
 			_detail_text("传导伤害 %.1f · %d条根链\n每条最多传导 %d次 · 每5点能量+1次\n击杀后向最近3个可用敌人分流"%[float(actual.get("damage",row.damage)),int(actual.count),int(actual.get("chain_count",row.bounces))],18)
 		else:
 			_detail_text("单发伤害 %.1f  ·  弹丸 %d\n穿透 %d  ·  速度 %.0f\n爆破半径 %.0f  ·  %d 小节充能" % [float(actual.get("damage", row.get("damage", 0.0))), int(actual.get("count", row.get("count", 1))), int(actual.get("pierce", row.get("pierce", 0))), float(actual.get("speed", row.get("speed", 0.0))), float(actual.get("explosion", row.get("explosion", 0.0))), int(actual.get("charge", row.get("charge", 1)))], 18)
-		if str(row.id) in DATA.VISUALS.MOVING_IDS and str(row.family)!="orbit":
-			_detail_text("有效射程 %.0f\n到达射程后缩小消散"%game.EMISSION.weapon_reach(float(actual.get("speed",row.speed)),float(actual.get("life",row.life))),17,Color("aacdbd"))
+		_detail_text(DATA.weapon_range_text(row,actual),17,Color("aacdbd"))
 		_detail_text(str(row.detail),17,Color("879db6"))
 		if not actual.get("calculation",{}).is_empty():
 			var f: Dictionary=actual.calculation

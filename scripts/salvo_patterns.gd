@@ -11,7 +11,11 @@ const PROFILES={
 	"stern_fan":{"label":"后射层叠彩虹幕","reach":2050.},
 	"dawn_fan":{"label":"前向三瓣羽扇","reach":2050.},
 	"tidal_weave":{"label":"四股反相潮汐","reach":2250.},
-	"firefly_rain":{"label":"宽幅彩虹扫射幕","reach":2100.}
+	"firefly_rain":{"label":"宽幅彩虹扫射幕","reach":2100.},
+	"rail_rift":{"label":"交叉羽弹","reach":1740.,"exact_reach":true,"half":.43,"detail":"两侧羽弹错峰向内交会，越过中心后分开；各弹按自身速度和受力留下弧形尾迹"},
+	"missile_skein":{"label":"双翼延迟跟踪","reach":1720.,"exact_reach":true,"half":.62,"detail":"导弹从两翼向外错峰抛出，短暂加速后才向敌机转弯，接触后爆破"},
+	"nova_tide":{"label":"双重反向潮环","reach":1880.,"exact_reach":true,"detail":"两层反向弯转的能量潮环覆盖四周；内圈先发且较慢，外圈随后高速扩散"},
+	"orbit_shear":{"label":"交错椭圆护刃","reach":0.,"inner":119.,"outer":207.,"detail":"两道方向相反的椭圆护刃展开后随战机惯性移动，适合切过近身敌群"}
 }
 static func _rotate(b: Dictionary,angle: float,guide: bool=true) -> void:
 	b.v=Vector2(b.v).rotated(angle);b.flight_axis=Vector2(b.flight_axis).rotated(angle)
@@ -21,12 +25,16 @@ static func coverage(kind: String,forward: Vector2,count: int,reach: float) -> A
 	var result: Array=[]
 	if kind=="crown_orbit":
 		for ring in range(clampi(ceili(float(count)/10.),3,8)):result.append({"circle":true,"radius":230.+ring*52.})
-	elif kind in ["nova","gilded_helix","kaleidoscope"]:result.append({"circle":true,"radius":reach})
+	elif kind=="orbit_shear":
+		result.append({"circle":true,"radius":PROFILES[kind].inner*1.05})
+		if count>1:result.append({"circle":true,"radius":PROFILES[kind].outer*1.05})
+	elif kind in ["nova","gilded_helix","kaleidoscope","nova_tide"]:result.append({"circle":true,"radius":reach})
 	else:
 		var axes: Array=[-forward if kind=="stern_fan" else forward]
 		var half=deg_to_rad(22. if kind=="recorded_heavy" else (70. if kind in ["stern_fan","dawn_fan"] else 52.))
 		if kind=="weave_cross":axes=[Vector2.UP,Vector2.RIGHT,Vector2.DOWN,Vector2.LEFT];half=.32
 		if kind=="scatter_prism":axes=[Vector2(-1,-1).normalized(),Vector2(1,-1).normalized(),Vector2(-1,1).normalized(),Vector2(1,1).normalized()];half=.82
+		half=float(PROFILES.get(kind,{}).get("half",half))
 		for axis in axes:result.append({"circle":false,"axis":axis,"half":half,"radius":reach})
 	return result
 static func apply(b: Dictionary,kind: String,index: int,count: int,forward: Vector2,origin: Vector2,time: float) -> void:
@@ -87,5 +95,48 @@ static func apply(b: Dictionary,kind: String,index: int,count: int,forward: Vect
 		_rotate(b,(t-.5)*.50+.06*sin(row*1.1+time))
 		b.at+=right*(t-.5)*70.;b.guide_amplitude=.22
 		b.launch_delay=minf(.5,row*.055+lane*.004)
+	elif kind=="rail_rift" or kind=="missile_skein":
+		var wing=1. if index%2==0 else -1.
+		var pair=index/2
+		var grain=sin(float(b.flight_phase))
+		var missile=kind=="missile_skein"
+		var facing_angle=(.46+.12*grain) if missile else -(.24+.085*sin(pair*.67+time)+.05*grain)
+		var axis=forward.rotated(wing*facing_angle)
+		b.at=origin+forward*(22.+grain*4.)+right*wing*((50. if missile else 68.)+grain*9.)
+		b.v=axis*Vector2(b.v).length();b.flight_axis=axis
+		b.launch_delay=minf(.50,float(pair)*(.033 if missile else .017))+absf(grain)*.025
+		if missile:
+			b.homing_after=.21+absf(grain)*.13
+			b.flight_cruise=Vector2(b.v).length()*1.24
+			b.v*=.72
+		else:
+			b.curve_rate=-wing*(.10+.07*absf(grain))
+	elif kind=="nova_tide":
+		var layer=index%2
+		var rank=index/2
+		var ring_count=ceili(float(count-layer)/2.)
+		var grain=sin(float(b.flight_phase))
+		var angle=forward.angle()+(rank+layer*.46)*TAU/ring_count+time*.21+grain*.025
+		var axis=Vector2.from_angle(angle)
+		b.at=origin+axis*(29.+layer*23.+grain*4.)
+		b.v=axis*Vector2(b.v).length()*(.82 if layer==0 else 1.15);b.flight_axis=axis
+		b.curve_rate=(.43 if layer==0 else -.32)*(1.+grain*.18)
+		b.launch_delay=layer*.22+float(rank)/maxf(1.,ring_count-1)*.12+absf(grain)*.025
+		if layer==1:b.color=Color(b.color).lerp(Color("91efff"),.53)
+	elif kind=="orbit_shear":
+		var ring=index%2
+		var rank=index/2
+		var ring_count=ceili(float(count-ring)/2.)
+		var grain=sin(float(b.flight_phase))
+		b.orbit_angle=(rank+ring*.5)*TAU/ring_count+grain*.1
+		b.orbit_tilt=time*.26+ring*PI*.5
+		b.orbit_flatten=.63
+		b.orbit_rate=(2.6 if ring==0 else -1.85)*float(b.flight_speed_scale)
+		b.orbit_base_radius=float(PROFILES[kind].inner if ring==0 else PROFILES[kind].outer)
+		b.orbit_spawn_radius=64.+ring*24.;b.orbit_deploy_time=.42
+		b.orbit_radius=b.orbit_spawn_radius;b.orbit_center=origin
+		b.at=origin+(Vector2.from_angle(float(b.orbit_angle))*Vector2(1.,float(b.orbit_flatten))).rotated(float(b.orbit_tilt))*float(b.orbit_radius)
+		b.launch_delay=ring*.08+float(rank)/maxf(1.,ring_count-1)*.15+absf(grain)*.02
+		if ring==1:b.color=Color(b.color).lerp(Color("ffb4a4"),.53)
 	# A new sampled path starts at the true new muzzle,not the archived origin.
 	b.trail_points=[Vector2(b.at)];b.trail_clock=0.

@@ -1545,25 +1545,30 @@ func nearest(at: Vector2,exclude: Array=[]) -> Dictionary:
 func full_salvo_count(trigger: Dictionary) -> int:
 	var count=int(trigger.get("count",1))
 	return clampi(count,1,C.GROWTH.count_limit(C.item(str(trigger.kind))))
+func _weapon_target(trigger: Dictionary,fallback: Dictionary) -> Dictionary:
+	# Exposed cores are an explicit auto-aim priority, not an accuracy penalty.
+	if int(settings.aim_mode)==0:
+		var reach_hint=EMISSION.weapon_reach(float(trigger.get("speed",700)),float(trigger.get("life",2)))
+		var family=str(trigger.get("family",trigger.get("kind","pulse")))
+		for boss in enemies:
+			if boss.kind!="boss" or boss.hp<=0. or player.distance_to(boss.at)>=reach_hint+float(boss.radius): continue
+			if music.timeline<float(boss.get("core_until",-1.)) or family in ["pulse","scatter","beam","missile","chain","rail","boomerang","flame","drone"]: return boss
+	return fallback
+
+func _weapon_direction(target: Dictionary,mounted: bool) -> Vector2:
+	if int(settings.aim_mode)==1: return movement_facing
+	if int(settings.aim_mode)==2: return Vector2.UP
+	var direction=(target.at-player).normalized() if not target.is_empty() else facing
+	if mounted: direction=facing
+	return direction if direction.length_squared()>=.1 else Vector2.UP
+
 func fire_weapon(trigger: Dictionary) -> void:
 	var trigger_family=str(trigger.get("family",trigger.get("kind","pulse")))
 	var pattern=str(C.item(str(trigger.kind)).get("emission",""))
 	var prism_cross=pattern==EMISSION.PRISM_CROSS
 	var mounted=EMISSION.mounted(pattern)
-	var target=nearest(player)
-	# Exposed cores are an explicit auto-aim priority, not an accuracy penalty.
-	if int(settings.aim_mode)==0:
-		var reach_hint=minf(2400.,maxf(120.,float(trigger.get("speed",700))*float(trigger.get("life",2))))
-		for boss in enemies:
-			if boss.kind!="boss" or boss.hp<=0. or player.distance_to(boss.at)>=reach_hint+float(boss.radius): continue
-			if music.timeline<float(boss.get("core_until",-1.)) or trigger_family in ["pulse","scatter","beam","missile","chain","rail","boomerang","flame","drone"]:
-				target=boss
-				break
-	var direction=(target.at-player).normalized() if not target.is_empty() else facing
-	if mounted: direction=facing
-	if direction.length_squared()<.1: direction=Vector2.UP
-	if int(settings.aim_mode)==1: direction=movement_facing
-	elif int(settings.aim_mode)==2: direction=Vector2.UP
+	var target=_weapon_target(trigger,nearest(player))
+	var direction=_weapon_direction(target,mounted)
 	if not prism_cross: facing=direction
 	direction=direction.rotated(float(trigger.get("angle",0)))
 	var motion: Dictionary=trigger.get("trajectory",{})
@@ -1666,7 +1671,7 @@ func fire_weapon(trigger: Dictionary) -> void:
 			VISUALS.individualize(bullet,i,music.timeline,int(trigger.get("uid",0)),int(trigger.get("serial",0)))
 			SALVOS.apply(bullet,kind,i,count,direction,origin,music.timeline)
 			if kind in VISUALS.MOVING_IDS and family!="orbit": PROJECTILE_FIELDS.setup(bullet,motion,i,count,player,music.timeline,track)
-			# Anchor each physical salvo on the audible onset; remaining particles
+			# Anchor each physical salvo on the music cue; remaining particles
 			# retain independent delays, mass, speed, forces and curved trajectories.
 			if i==0: bullet.launch_delay=0.
 			bullet.muzzle_offset=Vector2(bullet.at)-player
@@ -1740,6 +1745,7 @@ func update_bullets(frame_delta: float) -> void:
 			var waited=float(bullet.launch_delay)
 			bullet.launch_delay=maxf(0.,waited-delta)
 			if bullet.has("muzzle_offset") and str(bullet.kind)!="crown_orbit": bullet.at=player+Vector2(bullet.muzzle_offset)
+			if str(bullet.kind)=="orbit_shear": bullet.orbit_center=player
 			if bullet.has("kaleido_center") and bullet.has("muzzle_offset"): bullet.kaleido_center=player
 			if bullet.has("trail_points"): bullet.trail_points=[Vector2(bullet.at)]
 			if waited>=delta: continue
@@ -1764,13 +1770,17 @@ func update_bullets(frame_delta: float) -> void:
 			bullet.v=bullet.v.rotated(deg_to_rad(float(bullet.turn_deg))); bullet.turned=true
 		var family=str(bullet.get("family",bullet.kind))
 		if family=="orbit":
-			var at=VISUALS.orbit_target(bullet,player,delta) if str(bullet.kind)=="crown_orbit" else player+Vector2.from_angle(float(bullet.orbit_angle)+delta*float(bullet.get("original_speed",245))*.012)*(70.+float(bullet.get("original_speed",245))*.2)
-			if str(bullet.kind)!="crown_orbit": bullet.orbit_angle+=delta*float(bullet.get("original_speed",245))*.012
+			var at: Vector2
+			if str(bullet.kind) in VISUALS.ORBIT_IDS: at=VISUALS.orbit_target(bullet,player,delta)
+			else:
+				var orbit_speed=float(bullet.get("original_speed",245))
+				bullet.orbit_angle+=delta*orbit_speed*.012
+				at=player+Vector2.from_angle(float(bullet.orbit_angle))*(70.+orbit_speed*.2)
 			bullet.v=(at-bullet.at)/maxf(.001,delta)
 		elif family=="boomerang" and bullet.age>float(bullet.get("total_life",2))*.48:
 			bullet.v=bullet.v.lerp((player-bullet.at).normalized()*float(bullet.get("original_speed",640))*1.4,minf(1.,delta*7.))
 		elif family=="mine": bullet.v*=exp(-delta*2.8)
-		if float(bullet.get("homing",0))>0 and not bullet.has("wind_burst_start"):
+		if float(bullet.get("homing",0))>0 and not bullet.has("wind_burst_start") and float(bullet.age)>=float(bullet.get("homing_after",0.)):
 			var target: Dictionary=by_id.get(int(bullet.target),{})
 			if target.is_empty() or target.hp<=0: target=nearest(bullet.at); bullet.target=target.get("uid",-1)
 			if not target.is_empty(): bullet.v=(bullet.v.normalized().lerp((target.at-bullet.at).normalized(),minf(1,delta*float(bullet.homing)))).normalized()*maxf(.01,bullet.v.length())
@@ -2203,7 +2213,6 @@ func _draw_formation_status(enemy: Dictionary,pulse: float) -> void:
 
 func draw_preview_ranges() -> void:
 	var target=nearest(player)
-	var direction=(target.at-player).normalized() if not target.is_empty() else Vector2.UP
 	var colors=[Color("68e8dc"),Color("f1c36e"),Color("b69bf2")]
 	for head in loadout.heads():
 		var uid=int(loadout.slots[head])
@@ -2215,8 +2224,10 @@ func draw_preview_ranges() -> void:
 		var reach=EMISSION.weapon_reach(float(actual.get("speed",600.)),float(actual.get("life",2.)))
 		var track=clampi(floori(float(head)/8.),0,2)
 		var color=Color(colors[track],.34)
-		var origin=player+direction.orthogonal()*[-17.,0.,17.][track]
 		var pattern=str(C.item(str(row.kind)).get("emission",""))
+		var direction=_weapon_direction(_weapon_target(actual,target),EMISSION.mounted(pattern)).rotated(float(actual.get("angle",0.)))
+		var motion: Dictionary=actual.get("trajectory",{})
+		var origin=player+direction.orthogonal()*([-17.,0.,17.][track]+float(motion.get("offset_side",0.)))+direction*float(motion.get("offset_forward",0.))
 		if ENERGY_WEAPONS.handles(str(row.kind)):
 			if family=="beam":
 				for ray in ENERGY_WEAPONS.rays(str(row.kind),origin,direction,int(actual.count),float(actual.spread),music.timeline): draw_dashed_line(ray.a,Vector2(ray.a)+Vector2(ray.axis)*reach,Color(color,.48),1.4,14.,true)
@@ -2226,28 +2237,18 @@ func draw_preview_ranges() -> void:
 			draw_arc(player,reach,0.,TAU,96,Color(color,.40),1.5,true)
 			continue
 		if SALVOS.PROFILES.has(str(row.kind)):
-			var forward=facing.normalized() if facing.length_squared()>.01 else Vector2.UP
-			if int(settings.aim_mode)==1:forward=movement_facing
-			elif int(settings.aim_mode)==2:forward=Vector2.UP
-			forward=forward.rotated(float(actual.get("angle",0.)))
-			for envelope in SALVOS.coverage(str(row.kind),forward,int(actual.count),reach):
+			for envelope in SALVOS.coverage(str(row.kind),direction,int(actual.count),reach):
 				var radius=float(envelope.radius)
-				if envelope.circle:draw_arc(player,radius,0.,TAU,96,Color(color,.40),1.5,true)
+				if envelope.circle:draw_arc(origin,radius,0.,TAU,96,Color(color,.40),1.5,true)
 				else:
 					var angle=Vector2(envelope.axis).angle();var half=float(envelope.half)
-					draw_dashed_line(player,player+Vector2.from_angle(angle-half)*radius,Color(color,.48),1.4,14.,true)
-					draw_dashed_line(player,player+Vector2.from_angle(angle+half)*radius,Color(color,.48),1.4,14.,true)
-					draw_arc(player,radius,angle-half,angle+half,40,Color(color,.40),1.4,true)
+					draw_dashed_line(origin,origin+Vector2.from_angle(angle-half)*radius,Color(color,.48),1.4,14.,true)
+					draw_dashed_line(origin,origin+Vector2.from_angle(angle+half)*radius,Color(color,.48),1.4,14.,true)
+					draw_arc(origin,radius,angle-half,angle+half,40,Color(color,.40),1.4,true)
 			continue
 		if EMISSION.mounted(pattern):
-			var forward=facing.normalized() if facing.length_squared()>.01 else Vector2.UP
-			if int(settings.aim_mode)==1: forward=movement_facing
-			elif int(settings.aim_mode)==2: forward=Vector2.UP
-			forward=forward.rotated(float(actual.get("angle",0.)))
-			var motion: Dictionary=actual.get("trajectory",{})
-			origin=player+forward.orthogonal()*([-17.,0.,17.][track]+float(motion.get("offset_side",0.)))+forward*float(motion.get("offset_forward",0.))
 			for i in range(int(actual.get("count",1))):
-				var mount=EMISSION.mounted_shot(pattern,forward,i,int(actual.count),float(actual.get("spread",0.)))
+				var mount=EMISSION.forward_shot(pattern,direction,i,int(actual.count),float(actual.spread),music.timeline) if pattern in EMISSION.FORWARD_PATTERNS else EMISSION.mounted_shot(pattern,direction,i,int(actual.count),float(actual.spread))
 				var start=origin+Vector2(mount.offset)
 				draw_dashed_line(start,start+Vector2(mount.axis)*minf(reach,1100.),Color(mount.get("tint",color),.42),1.3,12.,true)
 		elif pattern==EMISSION.PRISM_CROSS:
