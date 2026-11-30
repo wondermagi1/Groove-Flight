@@ -307,7 +307,7 @@ func settings_screen() -> void:
 	fullscreen.toggled.connect(func(value):game.settings.fullscreen=value; fullscreen.text="显示：全屏" if value else "显示：窗口"; DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if value else DisplayServer.WINDOW_MODE_WINDOWED)); content.add_child(fullscreen)
 	content.add_child(label("字体：Oxanium / JetBrains Mono · SIL OFL 1.1",14,UI.QUIET))
 	var music_credit=RichTextLabel.new(); music_credit.name="MusicAttribution"; music_credit.bbcode_enabled=true; music_credit.fit_content=true; music_credit.custom_minimum_size.y=86.
-	music_credit.text=game.PLANET_MUSIC.credits()+"\n[url=https://incompetech.com/music/royalty-free/music.html]Incompetech 曲目[/url] · [url=https://creativecommons.org/licenses/by/4.0/]CC BY 4.0[/url]\n菜单音乐：Filaments — Scott Buckley · CC BY 4.0"
+	music_credit.text=game.PLANET_MUSIC.credits()+"\n[url=https://incompetech.com/music/royalty-free/music.html]Incompetech 曲目[/url] · [url=https://creativecommons.org/licenses/by/4.0/]CC BY 4.0[/url]\n[url=https://opengameart.org/users/tricksntraps]Tricks & Traps 曲目[/url] · [url=https://creativecommons.org/publicdomain/zero/1.0/]CC0 1.0[/url]\n菜单音乐：Filaments — Scott Buckley · CC BY 4.0"
 	music_credit.add_theme_font_size_override("normal_font_size",14)
 	music_credit.meta_clicked.connect(func(url): OS.shell_open(str(url))); content.add_child(music_credit)
 	shell.add_child(button("保存并返回",game.close_settings))

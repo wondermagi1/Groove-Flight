@@ -1,0 +1,16 @@
+{
+  "version": "0.86.0-rhythm-song-expansion",
+  "date": "2026-11-30",
+  "engine": "Godot 4.7.2",
+  "verified_backup": "10b44f15142a9844833b65cd9757f99aaeb40b17",
+  "library_size": 12,
+  "checks": {"v86_endless_tracks": 3697, "v84_endless_talents": 80, "v85_arsenal_expansion": 399},
+  "identical_campaign_chart_generator_outputs": 8,
+  "guest_tracks": {
+    "lost_utopia": {"bpm": 127, "duration": 187.09, "cues": 333, "min_same_key_gap": 0.446},
+    "mental_corruption": {"bpm": 150, "duration": 225.6, "cues": 415, "min_same_key_gap": 0.355},
+    "ripped_apart": {"bpm": 174, "duration": 197.24, "cues": 419, "min_same_key_gap": 0.313},
+    "celebration_and_fear": {"bpm": 190, "duration": 266.53, "cues": 618, "min_same_key_gap": 0.3}
+  },
+  "full_song_human_playtest": false
+}

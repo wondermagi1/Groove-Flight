@@ -60,9 +60,9 @@ RESPONSES = {
 }
 
 
-def arrange_phrases(events, planet, audio, rate, grid, period, times, weights):
-    opening, _, theme = ARRANGEMENTS[planet]
-    answer, refrain = RESPONSES[planet]
+def arrange_phrases(events, pattern, responses, audio, rate, grid, period, times, weights):
+    opening, _, theme = pattern
+    answer, refrain = responses
     # Use relative loudness within this recording, measured over four bars.
     bounds = np.rint(grid[::16] * rate).astype(int)
     levels = [np.sqrt(np.mean(audio[a:b] ** 2)) for a, b in
@@ -140,10 +140,10 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def tie_sustains(events, planet, period, audio, rate):
+def tie_sustains(events, planet, period, audio, rate, sustain_pattern=None):
     # Number of pulses in a legato phrase. Faster pieces leave more space
     # between ties so their characteristic short figures still come through.
-    pulses, spacing = {
+    pulses, spacing = sustain_pattern or {
         "mercury": (5, 24), "venus": (6, 24), "earth": (5, 28), "mars": (4, 32),
         "jupiter": (6, 32), "saturn": (5, 24), "uranus": (6, 28), "neptune": (6, 32),
     }[planet]
@@ -240,7 +240,7 @@ def import_track(track):
     return row
 
 
-def make_chart(path, row):
+def make_chart(path, row, arrangement=None):
     rate, hop, width = 11025, 128, 1024
     audio = np.frombuffer(subprocess.check_output([
         "ffmpeg", "-v", "error", "-i", str(path), "-f", "f32le",
@@ -263,11 +263,15 @@ def make_chart(path, row):
     beat_period = 60. / float(offsets[best])
     phase = float(np.angle(phasors[best]) / (2. * np.pi) % 1.) * beat_period
     events = []
-    planet = row["planet"]
-    opening, rests, motif = ARRANGEMENTS[planet]
-    hold_slots, hold_limit, chord_slots, roll_slots = GESTURES.get(
-        planet, ({1, 9}, .53, {4}, {5, 6, 9, 10, 12, 13})
-    )
+    planet = row.get("planet", row["id"])
+    if arrangement is None:
+        arrangement = {
+            "pattern": ARRANGEMENTS[planet], "responses": RESPONSES[planet],
+            "gestures": GESTURES.get(planet, ({1, 9}, .53, {4}, {5, 6, 9, 10, 12, 13})),
+        }
+    opening, rests, motif = arrangement["pattern"]
+    hold_slots, hold_limit, chord_slots, roll_slots = arrangement["gestures"]
+    hold_start = arrangement.get("hold_start", 0)
     limit = float(row["duration"]) - .31
     grid = np.arange(phase, limit, beat_period)
     for beat, point in enumerate(grid):
@@ -290,16 +294,17 @@ def make_chart(path, row):
         window = audio[max(0, round((t - .04) * rate)):round((t + .10) * rate)]
         if not len(window) or np.max(np.abs(window)) < .009:
             continue
-        hold = min(hold_limit, beat_period * (.92 if planet == "venus" else .79)) if beat % 16 in hold_slots and point + .85 < limit else 0.
+        hold = min(hold_limit, beat_period * (.92 if planet == "venus" else .79)) if beat >= hold_start and beat % 16 in hold_slots and point + .85 < limit else 0.
         events.append({
             "t": round(t, 4), "kind": "hold" if hold else "tap", "hold": round(hold, 3),
             "beat": beat, "measure": beat // 4, "phrase": beat // 8, "accent": beat % 4 == 0 or (planet == "mars" and beat % 8 == 6),
             "origin": "nearby_audio_onset" if anchored else "fitted_beat",
         })
     minimum_roll_space = beat_period * .94 if planet in {"mercury", "mars"} else .58
+    previous_gesture_gap = arrangement.get("previous_gesture_gap", .34)
     for index in range(1, len(events) - 1):
         event, prior, following = events[index], events[index - 1], events[index + 1]
-        if event["kind"] != "tap" or event["beat"] < opening or event["t"] - prior["t"] - prior["hold"] < .34:
+        if event["kind"] != "tap" or event["beat"] < opening or event["t"] - prior["t"] - prior["hold"] < previous_gesture_gap:
             continue
         if event["beat"] % 16 in chord_slots:
             event["technique"] = "chord"
@@ -310,11 +315,11 @@ def make_chart(path, row):
                 subdivision = float(times[nearest])
             event["technique"] = "roll"
             event["roll"] = round(np.clip(subdivision - event["t"], .22, .38), 4)
-    arrange_phrases(events, planet, audio, rate, grid, beat_period, times, weights)
-    tie_sustains(events, planet, beat_period, audio, rate)
+    arrange_phrases(events, arrangement["pattern"], arrangement["responses"], audio, rate, grid, beat_period, times, weights)
+    tie_sustains(events, planet, beat_period, audio, rate, arrangement.get("sustain"))
     assert events and all(b["t"] - a["t"] > .28 for a, b in zip(events, events[1:]))
     return {
-        "schema": 5, "planet": row["planet"], "id": row["id"], "title": row["title"],
+        "schema": 5, **({"planet": row["planet"]} if "planet" in row else {}), "id": row["id"], "title": row["title"],
         "artist": row["artist"], "source": row["runtime"], "source_sha256": row["sha256"],
         "duration": row["duration"], "estimated_bpm": round(60. / beat_period, 3),
         "meter": "4-pulse game arrangement", "keys": ["J", "K", "L"],

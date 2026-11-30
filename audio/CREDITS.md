@@ -9,6 +9,10 @@ The source tempo and pitch are preserved in the Ogg conversions. Charts place
 three-key gestures on the estimated beat phase and nearby audio onsets. The rhythm
 contact layer includes three CC0 Kenney clicks. [Sample provenance](authorized/feedback/RHYTHM_CLICKS_SOURCE.json)
 
+## V86 endless guest tracks
+
+Four electronic tracks by Tricks & Traps, CC0 1.0. The complete recordings play at their original tempo with independent three-key arrangements. [Track sources and credits](authorized/tricks_and_traps/LICENSE.md) · [Runtime manifest](ENDLESS_MUSIC.json).
+
 Filaments by Scott Buckley continues as the menu theme. The former campaign scores are Filaments, Helios,
 Reverie, Legionnaire (Original), Titan, Cassini, Luminance and Omega.
 Music by Scott Buckley — www.scottbuckley.com.au. [License and credits](authorized/scott_buckley/planets/LICENSE.md)

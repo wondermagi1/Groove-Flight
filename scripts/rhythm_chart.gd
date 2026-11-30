@@ -3,7 +3,7 @@ extends RefCounted
 const MUSIC=preload("res://scripts/planet_music_catalog.gd")
 static var _data: Dictionary={}
 static func data(planet: String="mercury") -> Dictionary:
-	var row=MUSIC.track(planet);var id=str(row.planet)
+	var row=MUSIC.track(planet);var id=str(row.get("planet",row.id))
 	if not _data.has(id):
 		var chart=JSON.parse_string(FileAccess.get_file_as_string(str(row.chart)))
 		var available=[-1.,-1.,-1.]

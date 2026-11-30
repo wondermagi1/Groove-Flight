@@ -22,14 +22,17 @@ func build(host) -> void:
 	columns.custom_minimum_size.y=maxf(135.,height-196.)
 	columns.add_theme_constant_override("separation",18)
 	shell.add_child(columns)
-	var library=_column(columns,"授权曲库 · Kevin MacLeod")
-	for id in game.PLAYLIST.TRACKS:
+	var ids: Array=game.PLANET_MUSIC.track_ids()
+	var library=_column(columns,"授权曲库 · %d 首"%ids.size())
+	for id in ids:
 		var row=game.PLANET_MUSIC.track(id)
-		var entry=_button(str(row.title)+"    +",_add.bind(id))
+		var text="%s   ·   %d BPM"%[row.title,int(row.published_bpm)]
+		if row.has("difficulty"):text+="   ·   "+str(row.difficulty)
+		var entry=_button(text+"    +",_add.bind(id))
 		entry.name="Add"+id.capitalize()
 		entry.alignment=HORIZONTAL_ALIGNMENT_LEFT
 		entry.disabled=order.size()>=game.PLAYLIST.LIMIT
-		entry.tooltip_text=str(row.get("mood",""))+" · CC BY 4.0"
+		entry.tooltip_text="%s · %s · %s"%[row.artist,row.mood,row.license]
 		library.add_child(entry)
 	var list=_column(columns,"播放顺序　%d/%d"%[order.size(),game.PLAYLIST.LIMIT])
 	for i in range(order.size()):

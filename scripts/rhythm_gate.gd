@@ -152,7 +152,9 @@ func _cue_kind(cue: Dictionary) -> String:
 	var technique=str(cue.get("technique",""))
 	# Leave more room to steer in a bar with closely spaced cross-lane rolls.
 	if uses_mercury_cues() and technique=="roll" and int(cue.beat)%4==2:return "tap"
-	if (stage>=1 and technique=="chord") or (stage>=2 and technique=="roll"):return technique
+	var authored=bool(cue.get("authored_techniques",false))
+	if technique=="chord" and (stage>=1 or authored):return technique
+	if technique=="roll" and (stage>=2 or authored):return technique
 	return "hold" if float(cue.hold)>0. else "tap"
 func _cue_duration(cue: Dictionary,kind: String) -> float:
 	if cue.has("sustain_steps"):return float(cue.sustain_steps.back())

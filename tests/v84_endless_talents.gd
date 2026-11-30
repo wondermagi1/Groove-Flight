@@ -34,7 +34,7 @@ func verify_cues() -> void:
 	check(str(queue.next_cue(queue.duration).id).begins_with("1/0/"),"Full queue wraps with an increasing cue timeline")
 	queue.reset(["saturn"])
 	check(str(queue.next_cue(queue.duration+.01).id).begins_with("1/0/"),"Single-song playlists also loop")
-	for id in game.PLAYLIST.TRACKS:
+	for id in game.PLANET_MUSIC.track_ids():
 		var row=game.PLANET_MUSIC.track(id)
 		var stream=load(str(row.runtime)) as AudioStreamOggVorbis
 		check(stream!=null and absf(float(row.duration)-stream.get_length())<.045,"A full playable OGG backs the chart / "+id)

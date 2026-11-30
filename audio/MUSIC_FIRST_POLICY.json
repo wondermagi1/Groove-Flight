@@ -1,7 +1,8 @@
 {
-  "version": "0.78.0-inner-planet-impact",
-  "date": "2026-11-25",
-  "lead": "eight licensed Kevin MacLeod expedition songs via PLANET_MUSIC.json",
+  "version": "0.86.0-rhythm-song-expansion",
+  "date": "2026-11-30",
+  "lead": "eight licensed Kevin MacLeod expedition songs via PLANET_MUSIC.json; endless also selects four CC0 Tricks & Traps tracks via ENDLESS_MUSIC.json",
+  "endless_chart": "original-tempo tracks and continuous playlist time; four new charts use their authored gestures after a half-time opening, with score windows and pending weapon cues continuing across song boundaries",
   "weapon_voices": "removed from combat, shop preview and codex; legacy sources archived only",
   "composer": "retired from game entry points",
   "instrumental_pcm": "silent gameplay clock; no weapons/support/backing/groove",
