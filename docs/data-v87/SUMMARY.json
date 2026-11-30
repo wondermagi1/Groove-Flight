@@ -1,0 +1,12 @@
+{
+  "version": "0.87.0-deforming-wave-weapons",
+  "date": "2026-11-30",
+  "engine": "Godot 4.7.2",
+  "verified_backup": "8ca48447efc2eb865b594b8c1ae8c2bba7675b96",
+  "checks": {"wave_weapons_forward_plus": 44, "arsenal_regression": 399, "endless_track_regression": 3697},
+  "active_weapons": 32,
+  "wave_front_samples": 13,
+  "salvos_at_50_100_120_percent": {"silk_wave": [3, 6, 7], "corona_fault": [6, 13, 15]},
+  "screenshots": ["silk-wave.png", "corona-fault.png"],
+  "human_campaign_balance_playtest": false
+}

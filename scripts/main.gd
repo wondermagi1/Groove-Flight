@@ -26,6 +26,7 @@ const BOSS_SCORE=preload("res://scripts/boss_score.gd")
 const RECEIPT=preload("res://scripts/combat_receipt.gd")
 const EMISSION=preload("res://scripts/weapon_emission.gd")
 const VISUALS=preload("res://scripts/weapon_visuals.gd")
+const WAVES=preload("res://scripts/wave_weapons.gd")
 const PROJECTILE_FIELDS=preload("res://scripts/projectile_fields.gd")
 const ENERGY_WEAPONS=preload("res://scripts/energy_arsenal.gd")
 const SALVOS=preload("res://scripts/salvo_patterns.gd")
@@ -1592,8 +1593,11 @@ func fire_weapon(trigger: Dictionary) -> void:
 	var spread=float(trigger.get("spread",.1)); var pierce=int(trigger.get("pierce",0))
 	var reach=EMISSION.weapon_reach(speed,lifetime)
 	if family=="beam" and kind not in VISUALS.MOVING_IDS: rebuild_spatial()
-	fx.volley(origin,direction,color,family,count)
-	if prism_cross:
+	var wave=kind in WAVES.IDS
+	if not wave:fx.volley(origin,direction,color,family,count)
+	if wave:
+		fx.ring(origin,Color(color,.68),52. if kind=="silk_wave" else 76.,.27)
+	elif prism_cross:
 		fx.ring(origin,Color("f0f6ff"),22.,.16)
 		for arm in range(4):
 			fx.muzzle(origin,EMISSION.prism_axis(arm,4,0.,float(trigger.get("angle",0.))),EMISSION.PRISM_COLORS[arm],.75)
@@ -1670,10 +1674,12 @@ func fire_weapon(trigger: Dictionary) -> void:
 					bullet.v=rear_axis*Vector2(bullet.v).dot(rear_axis)*float(mount.speed_scale)+rear_side*Vector2(bullet.v).dot(rear_side)
 			VISUALS.individualize(bullet,i,music.timeline,int(trigger.get("uid",0)),int(trigger.get("serial",0)))
 			SALVOS.apply(bullet,kind,i,count,direction,origin,music.timeline)
+			if wave:WAVES.setup(bullet,i,count,direction,origin,music.timeline)
 			if kind in VISUALS.MOVING_IDS and family!="orbit": PROJECTILE_FIELDS.setup(bullet,motion,i,count,player,music.timeline,track)
 			# Anchor each physical salvo on the music cue; remaining particles
 			# retain independent delays, mass, speed, forces and curved trajectories.
 			if i==0: bullet.launch_delay=0.
+			if wave:bullet.wave_heading=Vector2(bullet.v).angle()
 			bullet.muzzle_offset=Vector2(bullet.at)-player
 	if bool(trigger.get("chord",false)) and not target.is_empty():
 		var strength=float(trigger.get("chord_power",.22))
@@ -1734,6 +1740,37 @@ func shot(at: Vector2,direction: Vector2,speed: float,damage: float,color: Color
 	if bullets.size()<MAX_BULLETS: bullets.append(bullet); receipt.count("projectile_spawned")
 	else: pending_projectiles.append(bullet); receipt.count("projectile_deferred")
 	return bullet
+
+func _wave_hits(bullet: Dictionary,before: PackedVector2Array,source: Vector2) -> bool:
+	var after: PackedVector2Array=bullet.wave_front
+	var bounds=WAVES.sweep_bounds(before,after)
+	var low=Vector2i(floori(bounds.position.x/GRID),floori(bounds.position.y/GRID))
+	var high=Vector2i(floori(bounds.end.x/GRID),floori(bounds.end.y/GRID))
+	var seen: Dictionary={}
+	for x in range(low.x,high.x+1):
+		for y in range(low.y,high.y+1):
+			for enemy in spatial.get(Vector2i(x,y),[]):
+				var uid=int(enemy.uid)
+				if enemy.hp<=0. or seen.has(uid) or bullet.hit.has(uid):continue
+				seen[uid]=true
+				if WAVES.swept_hit(enemy.at,float(enemy.radius)+float(bullet.radius),before,after) and _projectile_contact(bullet,enemy,source): return true
+	return false
+
+func _projectile_contact(bullet: Dictionary,enemy: Dictionary,previous: Vector2) -> bool:
+	split_projectile(bullet,enemy)
+	bullet.hit[enemy.uid]=true
+	hurt_enemy(enemy,bullet.damage,bullet.kind,bullet.get("context",{}),true,bullet.color,previous)
+	if bullet.explosion>0:
+		explosion(bullet.at,bullet.explosion,bullet.damage*.7,bullet.color,bullet.kind,bullet.get("context",{}),enemy.uid)
+	if int(bullet.get("bounces",0))>0:
+		var next=nearest(bullet.at,bullet.hit.keys())
+		if not next.is_empty():
+			bullet.v=(next.at-bullet.at).normalized()*maxf(200.,bullet.v.length()); bullet.bounces-=1; bullet.pierce=maxi(1,int(bullet.pierce))
+			if bullet.has("flight_axis"): bullet.flight_axis=Vector2(bullet.v).normalized(); bullet.flight_lateral=0.
+	if bullet.pierce<=0:return true
+	bullet.pierce-=1
+	return false
+
 func update_bullets(frame_delta: float) -> void:
 	var bounds=visible_world().grow(500)
 	while not pending_projectiles.is_empty() and bullets.size()<MAX_BULLETS:
@@ -1750,6 +1787,9 @@ func update_bullets(frame_delta: float) -> void:
 			if bullet.has("trail_points"): bullet.trail_points=[Vector2(bullet.at)]
 			if waited>=delta: continue
 			delta-=waited
+		var wave=bullet.has("wave_heading")
+		var wave_before=PackedVector2Array()
+		if wave:wave_before=bullet.wave_front if bullet.has("wave_front") else WAVES.front(bullet,bullet.at)
 		var standard=bool(bullet.get("range_tracked",false))
 		if standard and bool(bullet.get("retiring",false)):
 			bullet.fade_age+=delta; bullet.life=VISUALS.RANGE_FADE_SECONDS-float(bullet.fade_age)
@@ -1757,7 +1797,8 @@ func update_bullets(frame_delta: float) -> void:
 			bullet.age+=delta; VISUALS.travel_offset(bullet,delta)
 			var fade_from: Vector2=bullet.at
 			bullet.v*=exp(-delta*VISUALS.RANGE_FADE_DRAG); bullet.at+=bullet.v*delta
-			VISUALS.record_path(bullet,fade_from,delta)
+			if wave:WAVES.record(bullet,wave_before,delta,VISUALS.life_scale(bullet))
+			else:VISUALS.record_path(bullet,fade_from,delta)
 			# This is visual retirement past the weapon's actual range, with no
 			# extra damage, homing acquisition, splits, or explosion procs.
 			continue
@@ -1797,6 +1838,12 @@ func update_bullets(frame_delta: float) -> void:
 				bullet.travelled+=minf(distance,remaining)
 				if float(bullet.age)>minf(30.,float(bullet.total_life)*4.): range_ended=true
 		bullet.at=proposed
+		if wave:
+			WAVES.record(bullet,wave_before,delta)
+			if _wave_hits(bullet,wave_before,previous):bullets.remove_at(i)
+			elif range_ended:
+				bullet.retiring=true; bullet.fade_age=0.; bullet.life=VISUALS.RANGE_FADE_SECONDS
+			continue
 		if standard:VISUALS.record_path(bullet,previous,delta)
 		var low=Vector2i(floor(minf(previous.x,bullet.at.x)/GRID),floor(minf(previous.y,bullet.at.y)/GRID))
 		var high=Vector2i(floor(maxf(previous.x,bullet.at.x)/GRID),floor(maxf(previous.y,bullet.at.y)/GRID))
@@ -1807,17 +1854,7 @@ func update_bullets(frame_delta: float) -> void:
 				for enemy in spatial.get(Vector2i(x,y),[]):
 					if enemy.hp<=0 or bullet.hit.has(enemy.uid): continue
 					if Geometry2D.get_closest_point_to_segment(enemy.at,previous,bullet.at).distance_to(enemy.at)>float(enemy.radius)+float(bullet.radius): continue
-					split_projectile(bullet,enemy)
-					bullet.hit[enemy.uid]=true; hurt_enemy(enemy,bullet.damage,bullet.kind,bullet.get("context",{}),true,bullet.color,previous)
-					if bullet.explosion>0:
-						explosion(bullet.at,bullet.explosion,bullet.damage*.7,bullet.color,bullet.kind,bullet.get("context",{}),enemy.uid)
-					if int(bullet.get("bounces",0))>0:
-						var exclude: Array=bullet.hit.keys(); var next=nearest(bullet.at,exclude)
-						if not next.is_empty():
-							bullet.v=(next.at-bullet.at).normalized()*maxf(200.,bullet.v.length()); bullet.bounces-=1; bullet.pierce=maxi(1,int(bullet.pierce))
-							if bullet.has("flight_axis"): bullet.flight_axis=Vector2(bullet.v).normalized(); bullet.flight_lateral=0.
-					if bullet.pierce<=0: dead=true; break
-					bullet.pierce-=1
+					if _projectile_contact(bullet,enemy,previous): dead=true; break
 		if dead: bullets.remove_at(i)
 		elif range_ended:
 			bullet.retiring=true; bullet.fade_age=0.; bullet.life=VISUALS.RANGE_FADE_SECONDS
@@ -2236,6 +2273,13 @@ func draw_preview_ranges() -> void:
 		if float(actual.get("trajectory",{}).get("kaleidoscope",0.))>0. and str(row.kind) in VISUALS.MOVING_IDS and family!="orbit":
 			draw_arc(player,reach,0.,TAU,96,Color(color,.40),1.5,true)
 			continue
+		if str(row.kind) in WAVES.IDS:
+			var half=float(WAVES.PROFILES[str(row.kind)].half)
+			var angle=direction.angle()
+			draw_arc(origin,reach,angle-half,angle+half,80,Color(color,.48),1.8,true)
+			if half<PI:
+				for sign_value in [-1.,1.]:draw_dashed_line(origin,origin+direction.rotated(sign_value*half)*reach,Color(color,.45),1.6,14.,true)
+			continue
 		if SALVOS.PROFILES.has(str(row.kind)):
 			for envelope in SALVOS.coverage(str(row.kind),direction,int(actual.count),reach):
 				var radius=float(envelope.radius)
@@ -2298,6 +2342,7 @@ func flush_triggers() -> void:
 		var trigger: Dictionary=pending_triggers[i]
 		if music.timeline+0.0001>=float(trigger.deadline): dispatch_trigger(trigger); pending_triggers.remove_at(i)
 func split_projectile(bullet: Dictionary,enemy: Dictionary) -> void:
+	if bullet.has("wave_heading"):return
 	if bool(bullet.get("split_done",false)): return
 	var context: Dictionary=bullet.get("context",{}); var motion: Dictionary=context.get("trajectory",{})
 	var count=clampi(int(motion.get("split_count",0)),0,4); var depth=int(context.get("depth",0))

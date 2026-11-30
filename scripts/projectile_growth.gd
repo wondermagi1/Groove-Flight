@@ -10,6 +10,7 @@ static func quality(row: Dictionary,level: int=1) -> int:
 	return clampi(int(row.get("rarity",0))+maxi(0,level-1),0,3)
 
 static func count_limit(row: Dictionary) -> int:
+	if row.has("volley_cap"): return int(row.volley_cap)
 	if bool(row.get("linear_projectiles",false)):
 		if str(row.get("visual_class",""))=="feather_projectile": return 256
 		return 128 if str(row.get("family",""))=="beam" else (64 if str(row.get("family",""))=="chain" else 256)

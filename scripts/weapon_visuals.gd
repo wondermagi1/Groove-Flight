@@ -1,11 +1,12 @@
 extends RefCounted
 ## Class profiles and independent flight dynamics. Hit resolution lives in main.
 const FIELDS=preload("res://scripts/projectile_fields.gd")
+const WAVES=preload("res://scripts/wave_weapons.gd")
 const PALETTE=[Color("ffe98a"),Color("8effb5"),Color("57eaff"),Color("b99aff"),Color("ff8bd7"),Color("ffba79")]
 const STANDARD_IDS=["pulse","scatter","rail","pulse_needle","rail_horizon","recorded_heavy","gilded_helix","weave_cross","stern_fan","scatter_prism","beam_split","dawn_fan","tidal_weave","firefly_rain","kaleidoscope","rail_rift"]
 const ORBIT_IDS=["crown_orbit","orbit_shear"]
 const MISSILE_IDS=["missile","missile_skein"]
-const MOVING_IDS=STANDARD_IDS+MISSILE_IDS+ORBIT_IDS+["nova","nova_tide"]
+const MOVING_IDS=STANDARD_IDS+MISSILE_IDS+ORBIT_IDS+["nova","nova_tide"]+WAVES.IDS
 # Preserve the chosen gold-helix material across all feather projectiles.
 const STANDARD={"style":1,"size":Vector2(48,16),"tail":165.,"width":3.2,"variant":.92,"trail_alpha":.36}
 const RANGE_FADE_SECONDS=1.5

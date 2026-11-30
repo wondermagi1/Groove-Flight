@@ -5,8 +5,9 @@ const NEW_IDS=["rail_rift","missile_skein","nova_tide","orbit_shear","laser_gate
 func verify_catalogue() -> void:
 	var classes={}
 	for row in game.C.playable_weapons():
+		if str(row.id) in game.C.WAVES.IDS:continue
 		classes[row.visual_class]=int(classes.get(row.visual_class,0))+1
-	check(classes=={"feather_projectile":16,"missile_shell":2,"energy_orb":2,"orbital_guard":2,"laser_beam":4,"electric_arc":4},"Thirty active weapons across six classes")
+	check(classes=={"feather_projectile":16,"missile_shell":2,"energy_orb":2,"orbital_guard":2,"laser_beam":4,"electric_arc":4},"Thirty original active weapons across six classes")
 	for id in NEW_IDS:
 		var row=game.C.item(id)
 		check(row.damage>0. and row.width in [2,3] and row.audio_status=="retired_weapon_voice" and not row.instrument_samples,"Live silent weapon: "+id)
@@ -122,7 +123,7 @@ func verify_energy() -> void:
 func verify_codex() -> void:
 	game.open_weapon_codex()
 	var codex=game.weapon_codex_overlay
-	check(codex.cards.get_child_count()==30,"Main codex shows all active weapons")
+	check(codex.cards.get_child_count()==game.C.playable_weapons().size(),"Main codex shows all active weapons")
 	codex.class_filter.select(2);codex.refresh_cards()
 	check(codex.cards.get_child_count()==2 and codex.selected_id=="missile","Class filter updates the selected detail")
 	codex.charge_filter.select(3);codex.refresh_cards()

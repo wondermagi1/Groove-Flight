@@ -5,12 +5,15 @@ const DATA=preload("res://scripts/arsenal_catalog.gd")
 const BODY=preload("res://shaders/weapon_body.gdshader")
 const GLOW=preload("res://shaders/weapon_glow.gdshader")
 const TRAIL=preload("res://shaders/weapon_trail.gdshader")
+const WAVE_SHADER=preload("res://shaders/weapon_wave.gdshader")
+const WAVES=preload("res://scripts/wave_weapons.gd")
 const CAPACITY=4096
 const SIZES=[Vector2(36,16),Vector2(26,18),Vector2(46,15),Vector2(50,25),Vector2(31,31),Vector2(36,15),Vector2(92,13),Vector2(43,43),Vector2(38,38),Vector2(40,40),Vector2(60,29),Vector2(42,35)]
 const TRAILS=[90.,85.,240.,160.,90.,190.,420.,170.,80.,60.,130.,110.]
 var bodies: Array[MultiMeshInstance2D]=[]
 var glows: Array[MultiMeshInstance2D]=[]
 var ribbons: TrailLayer
+var wave_batch: WaveLayer
 var definitions: Dictionary={}
 var counts: Array[int]=[]
 var active_count=0
@@ -74,6 +77,68 @@ class TrailLayer:
 		multimesh.set_instance_color(active_count,color)
 		active_count+=1
 	func finish() -> void: multimesh.visible_instance_count=active_count
+
+class WaveLayer:
+	extends MeshInstance2D
+	const LIMIT=CAPACITY*(WAVES.FRONT_POINTS-1)
+	var active_count=0
+	var vertices=PackedVector2Array()
+	var uvs=PackedVector2Array()
+	var colors=PackedColorArray()
+	var indices=PackedInt32Array()
+	func _ready() -> void:
+		mesh=ArrayMesh.new()
+		var mat=ShaderMaterial.new();mat.shader=WAVE_SHADER;material=mat
+	func begin() -> void:
+		active_count=0
+		vertices.clear();uvs.clear();colors.clear();indices.clear()
+	func add_front(b: Dictionary,reduced: bool) -> void:
+		var points: PackedVector2Array=b.wave_front if b.has("wave_front") else WAVES.front(b,b.at)
+		_add_curve(b,points,1.,DATA.VISUALS.life_scale(b),reduced)
+	func add_echoes(b: Dictionary,dense: bool) -> void:
+		var history: Array=b.wave_history
+		var fade=DATA.VISUALS.life_scale(b)
+		if fade<.07:return
+		var first=maxi(0,history.size()-(1 if dense else 3))
+		for i in range(first,history.size()):
+			var weight=float(i+1)/history.size()
+			_add_curve(b,history[i],.22*weight,fade*.80,false)
+	func _add_curve(b: Dictionary,points: PackedVector2Array,alpha: float,fade: float,reduced: bool) -> void:
+		var segments=points.size()-1
+		if active_count+segments>LIMIT:return
+		var profile: Dictionary=WAVES.PROFILES[str(b.kind)]
+		var color=Color(b.color)
+		var accent=Color(profile.secondary)
+		var extent=1.27 if reduced else 2.60
+		var width=maxf(.2,float(b.wave_half_width)*extent*fade)
+		var phase=fposmod(float(b.age)*(1.1 if b.kind=="silk_wave" else .73)+float(b.flight_phase)*.159,1.)
+		var start=vertices.size()
+		for i in range(points.size()):
+			var before=points[maxi(0,i-1)];var after=points[mini(i+1,segments)]
+			var step=(after-before).normalized()
+			var normal=step.orthogonal()*width
+			var t=float(i)/segments
+			var shade=.81+.19*cos((t*2.6-phase)*TAU)
+			var tint=Color(color.lerp(accent,.53*pow(absf(2.*t-1.),1.35)),alpha*fade*shade)
+			vertices.append(points[i]-normal);vertices.append(points[i]+normal)
+			uvs.append(Vector2(t,-extent));uvs.append(Vector2(t,extent))
+			colors.append(tint);colors.append(tint)
+			if i==0:continue
+			var edge=start+2*i
+			indices.append_array([edge-2,edge-1,edge,edge-1,edge+1,edge])
+		active_count+=segments
+	func finish() -> void:
+		var surface=mesh as ArrayMesh
+		surface.clear_surfaces()
+		if indices.is_empty():return
+		var arrays=[]
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX]=vertices
+		arrays[Mesh.ARRAY_TEX_UV]=uvs
+		arrays[Mesh.ARRAY_COLOR]=colors
+		arrays[Mesh.ARRAY_INDEX]=indices
+		surface.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays,[],{},Mesh.ARRAY_FLAG_USE_2D_VERTICES)
+
 func _ready() -> void:
 	var quad=QuadMesh.new(); quad.size=Vector2.ONE
 	var variants: Dictionary={}
@@ -89,6 +154,7 @@ func _ready() -> void:
 	ribbons=TrailLayer.new(); ribbons.z_index=0; add_child(ribbons)
 	for style in range(DATA.FAMILIES.size()):
 		glows.append(_layer(quad,GLOW,style,0)); bodies.append(_layer(quad,BODY,style,1))
+	wave_batch=WaveLayer.new();wave_batch.z_index=1;add_child(wave_batch)
 	hazards=HostileLayer.new(); hazards.z_index=4; add_child(hazards)
 func _layer(quad: QuadMesh,shader: Shader,style: int,order: int) -> MultiMeshInstance2D:
 	var mesh=MultiMesh.new(); mesh.transform_format=MultiMesh.TRANSFORM_2D; mesh.use_colors=true; mesh.use_custom_data=true
@@ -101,10 +167,20 @@ func update_projectiles(bullets: Array,bounds: Rect2,reduced: bool=false) -> voi
 	active_count=0; culled_count=0
 	counts.fill(0)
 	ribbons.begin()
+	wave_batch.begin()
+	var visible_waves: Array=[]
+	var wave_bounds=bounds.grow(340.)
 	var dense=bullets.size()>650
 	var trail_dense=bullets.size()>500
 	for bullet in bullets:
 		if float(bullet.get("launch_delay",0.))>0.: continue
+		if bullet.has("wave_heading"):
+			if float(bullet.life)>0. and wave_bounds.has_point(bullet.at):
+				visible_waves.append(bullet)
+				wave_batch.add_front(bullet,reduced)
+				active_count+=1
+			else:culled_count+=1
+			continue
 		if float(bullet.life)<=0. or not bounds.has_point(bullet.at): culled_count+=1; continue
 		var row: Dictionary=definitions.get(str(bullet.kind),definitions.pulse)
 		var style=int(row.style); var index=counts[style]
@@ -125,8 +201,9 @@ func update_projectiles(bullets: Array,bounds: Rect2,reduced: bool=false) -> voi
 			for n in range(1,points.size(),stride):
 				var end=mini(n+stride-1,points.size()-1)
 				var progress=float(end)/points.size()
-				var alpha=float(row.get("trail_alpha",.8))*progress*progress*(.7 if dense else 1.)*life_scale
-				ribbons.add(style,points[n-1],points[end],Color(bullet.color,alpha),float(row.get("width",3.))*maxf(.12,life_scale)*(.16+.84*progress))
+				var alpha=float(row.get("trail_alpha",.8))*smoothstep(0.,1.,progress)*progress*(.64 if dense else 1.)*life_scale
+				var tint=Color(bullet.color).lerp(Color("afc3ef"),.22*(1.-progress))
+				ribbons.add(style,points[n-1],points[end],Color(tint,alpha),float(row.get("width",3.))*maxf(.12,life_scale)*lerpf(.16,1.,progress*progress))
 			if not points.is_empty(): ribbons.add(style,points[-1],bullet.at,Color(bullet.color,float(row.get("trail_alpha",.8))*life_scale),float(row.get("width",3.))*maxf(.12,life_scale))
 		elif not reduced:
 			tail=minf(tail,velocity.length()*age) if DATA.NEW_INSTRUMENTS.has(str(bullet.kind)) else tail
@@ -149,3 +226,6 @@ func update_projectiles(bullets: Array,bounds: Rect2,reduced: bool=false) -> voi
 		glows[style].material.set_shader_parameter("intensity",(.23 if dense else .40) if style==1 else (.19 if dense else .34))
 	ribbons.visible=not reduced
 	ribbons.finish()
+	if not reduced:
+		for bullet in visible_waves:wave_batch.add_echoes(bullet,visible_waves.size()>100)
+	wave_batch.finish()

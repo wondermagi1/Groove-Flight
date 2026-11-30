@@ -17,7 +17,8 @@ const GROWTH=preload("res://scripts/projectile_growth.gd")
 const ENERGY=preload("res://scripts/energy_arsenal.gd")
 const SALVOS=preload("res://scripts/salvo_patterns.gd")
 const EMISSION=preload("res://scripts/weapon_emission.gd")
-const ACTIVE_WEAPON_IDS=["pulse","scatter","beam","missile","nova","chain","rail","pulse_needle","scatter_prism","beam_split","rail_horizon","recorded_heavy","gilded_helix","weave_cross","crown_orbit","stern_fan","dawn_fan","tidal_weave","firefly_rain","kaleidoscope","arc_bough","chain_loop","laser_fan","laser_crown","rail_rift","missile_skein","nova_tide","orbit_shear","laser_gate","arc_relay"]
+const WAVES=preload("res://scripts/wave_weapons.gd")
+const ACTIVE_WEAPON_IDS=["pulse","scatter","beam","missile","nova","chain","rail","pulse_needle","scatter_prism","beam_split","rail_horizon","recorded_heavy","gilded_helix","weave_cross","crown_orbit","stern_fan","dawn_fan","tidal_weave","firefly_rain","kaleidoscope","arc_bough","chain_loop","laser_fan","laser_crown","rail_rift","missile_skein","nova_tide","orbit_shear","laser_gate","arc_relay"]+WAVES.IDS
 ## Generated from audio/instruments/CHAMBER_PALETTE.json by build_chamber_instruments.py.
 const INSTRUMENTS={"pulse":"延音中音钢琴","scatter":"明亮延音钢琴","beam":"清晰弓头小提琴","missile":"温暖低音钢琴","nova":"圆润中音钢琴","chain":"柔和高音竖琴","rail":"厚弓大提琴","pulse_needle":"清亮高音钢琴","scatter_prism":"珠光钢琴","beam_split":"绵奏中提琴","rail_horizon":"深色低音钢琴","recorded_heavy":"厚实中低音钢琴","gilded_helix":"明亮三角钢琴","weave_cross":"轻巧断奏钢琴","crown_orbit":"通透竖琴","stern_fan":"温暖中音竖琴","dawn_fan":"柔亮高音钢琴","tidal_weave":"绵奏高音小提琴","firefly_rain":"绵长高音竖琴","kaleidoscope":"珠光高音三角钢琴","arc_bough":"清晰高音单簧管","chain_loop":"温暖低音单簧管","laser_fan":"轻巧高音长笛","laser_crown":"饱满中音长笛"}
 const INSTRUMENT_ROOTS={"pulse":60,"scatter":67,"beam":60,"missile":48,"nova":63,"chain":72,"rail":48,"pulse_needle":72,"scatter_prism":67,"beam_split":55,"rail_horizon":36,"recorded_heavy":43,"gilded_helix":60,"weave_cross":72,"crown_orbit":72,"stern_fan":60,"dawn_fan":67,"tidal_weave":67,"firefly_rain":75,"kaleidoscope":79,"arc_bough":67,"chain_loop":55,"laser_fan":72,"laser_crown":60}
@@ -136,7 +137,7 @@ static func _build() -> void:
 	for id in EXPEDITION_NEW_ITEMS:
 		_lookup[id].unique=true
 		_lookup[id].refinable=false
-	assert(_records.size()==270,"Arsenal catalogue size")
+	assert(_records.size()==272,"Arsenal catalogue size")
 
 static func _build_weapons() -> void:
 	# id, name, family, damage, count, speed, life, spread(rad), pierce,
@@ -194,7 +195,9 @@ static func _build_weapons() -> void:
 		["nova_tide","星潮震荡环","nova",5.4,30,680.,2.,TAU,1,0.,0.,0,4,3,2,41,"sine",.2,.5,0,0.],
 		["orbit_shear","赤弧交刃","orbit",5.2,10,245.,2.8,TAU,3,0.,0.,0,2,2,1,25,"sine",.2,.5,0,0.],
 		["laser_gate","琥珀光闸","beam",11.,6,1850.,.8,.58,1,0.,0.,0,3,2,2,36,"sine",.2,.5,0,0.],
-		["arc_relay","极光长链","chain",18.,3,1700.,.8,0.,0,0.,0.,6,3,3,2,37,"sine",.2,.5,0,0.]
+		["arc_relay","极光长链","chain",18.,3,1700.,.8,0.,0,0.,0.,6,3,3,2,37,"sine",.2,.5,0,0.],
+		["silk_wave","流纱折幕","rail",7.4,4,820.,1.8,.54,4,0.,0.,0,2,2,1,29,"sine",.2,.5,0,0.],
+		["corona_fault","日冕裂潮","nova",6.8,9,650.,2.4,TAU,5,0.,0.,0,4,3,2,45,"sine",.2,.5,0,0.]
 	]
 	var recorded_voices={"recorded_crude":"rec_crude","recorded_ballistic":"rec_ballistic"}
 	var recorded_sources={
@@ -285,6 +288,12 @@ static func _build_weapons() -> void:
 			if ENERGY.handles(str(data.id)): data.life=float(ENERGY.PROFILES[str(data.id)].reach)/float(data.speed)
 			data.visual=VISUALS.profile(str(data.id)).duplicate()
 			data.visual_class="feather_projectile" if str(data.id) in VISUALS.STANDARD_IDS else {"beam":"laser_beam","chain":"electric_arc","missile":"missile_shell","nova":"energy_orb","orbit":"orbital_guard","scatter":"laser_beam"}.get(str(data.family),str(data.family))
+			if str(data.id) in WAVES.IDS:
+				var wave: Dictionary=WAVES.PROFILES[str(data.id)]
+				data.visual_class=wave.visual_class
+				data.volley_cap=wave.cap
+				data.life=float(wave.reach)/float(data.speed)
+				data.visual.color=wave.color
 			if data.visual_class=="laser_beam": data.refraction_base=int(ENERGY.PROFILES.get(str(data.id),{}).get("refractions",0))
 			if data.visual.has("color"): data.color=data.visual.color
 			if NEW_INSTRUMENTS.has(str(data.id)): data.tags.append("舰队弹幕")
@@ -300,12 +309,18 @@ static func weapon_range_text(data: Dictionary,actual: Dictionary={}) -> String:
 	var reach=EMISSION.weapon_reach(float(stats.speed),float(stats.life))
 	if str(data.get("visual_class",""))=="electric_arc":
 		return "锁定 %d · 跳距 %d"%[roundi(reach),roundi(ENERGY.hop_range(kind,reach))]
+	if kind in WAVES.IDS:return "波脊行程 %d"%roundi(reach)
 	return "有效射程 %d"%roundi(reach)
+
+static func weapon_unit(data: Dictionary) -> String:
+	return {"laser_beam":"束","electric_arc":"条根链","ribbon_wave":"道流带","pressure_front":"段波面"}.get(str(data.get("visual_class","")),"发")
 
 static func weapon_description(data: Dictionary) -> String:
 	var parts: Array[String]=["每%d小节在所在拍触发"%int(data.charge),"单发伤害%s × %d"%[_number(data.damage),int(data.count)],"弹速%s / 寿命%s秒"%[_number(data.speed),_number(data.life)]]
 	if str(data.get("visual_class",""))=="laser_beam": parts=["每%d轮开火，基础%d束激光"%[int(data.charge),int(data.count)],"单段伤害%s"%_number(data.damage),"基础折射%d次，每1点能量增加1次（上限64）"%int(data.get("refraction_base",0)),"全部折射共用总射程，每次折射后保留86%伤害"]
 	elif str(data.get("visual_class",""))=="electric_arc": parts=["每%d轮开火，基础%d条根链"%[int(data.charge),int(data.count)],"传导伤害%s，基础传导%d次"%[_number(data.damage),int(data.bounces)],"每5点能量增加1次传导（上限32），击杀后向最近3个可用敌人分流，同次电流不重复命中"]
+	elif str(data.id) in WAVES.IDS:
+		parts=["每%d轮发射，基础%d%s"%[int(data.charge),int(data.count),weapon_unit(data)],"每次扫掠伤害%s"%_number(data.damage),str(WAVES.PROFILES[str(data.id)].detail)]
 	if data.has("salvo"):
 		parts.append(str(data.salvo.get("detail",data.salvo.label)))
 	if str(data.get("emission",""))=="prism_cross": parts.append("机头前方朝四个斜角展开多排彩色U形羽流；每颗实体弹独立喷射、弯转并留下柔光尾迹，到有效射程后才缩小消散")
@@ -324,7 +339,8 @@ static func weapon_description(data: Dictionary) -> String:
 	elif str(data.id)=="nova": parts.append("能量花瓣向四周展开，每颗独立弯转，保留完整环形覆盖与渐隐曲线尾迹")
 	if bool(data.get("linear_projectiles",false)):
 		if str(data.id) in VISUALS.STANDARD_IDS: parts.append("羽状实体弹；有效射程内保持完整，到射程末端缩小、减光并收拢尾迹")
-		parts.append("弹数随%s线性成长：每1点+1发；每档品质+2发，强化每级另+1发"%str(GROWTH.ATTR_NAMES.get(str(data.attr),str(data.attr))))
+		var unit=weapon_unit(data)
+		parts.append("发射数随%s线性成长：每1点+1%s；每档品质+2%s，强化每级另+1%s"%[str(GROWTH.ATTR_NAMES.get(str(data.attr),str(data.attr))),unit,unit,unit])
 		parts.append("单次发射上限%d，达到上限时显示"%GROWTH.count_limit(data))
 	if data.has("quality"):
 		parts.append("品质%s"%str(data.get("quality_name",QUALITY_NAMES[clampi(int(data.quality),0,2)])))

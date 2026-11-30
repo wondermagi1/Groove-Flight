@@ -56,6 +56,25 @@ static func _barrel(canvas: CanvasItem,at: Vector2,length_value: float,width: fl
 
 static func _weapon(canvas: CanvasItem,data: Dictionary,accent: Color,alpha: float) -> void:
 	var id: String=str(data.id)
+	if id in C.WAVES.IDS:
+		var secondary=Color(C.WAVES.PROFILES[id].secondary,alpha)
+		_plate(canvas,Vector2(-34,-16),Vector2(32,32),accent)
+		if id=="silk_wave":
+			for pass_index in range(2):
+				var folds=PackedVector2Array()
+				for index in range(17):
+					var t=index/16.
+					folds.append(Vector2(-9.+50.*t,(-1. if pass_index==0 else 1.)*(8.+sin(t*TAU)*9.)))
+				var tint=accent if pass_index==0 else secondary
+				canvas.draw_polyline(folds,Color(tint,.28*alpha),8.,true)
+				canvas.draw_polyline(folds,tint,2.6,true)
+		else:
+			for i in range(3):
+				var tint=accent.lerp(secondary,i*.4)
+				canvas.draw_arc(Vector2(-22,0),22.+i*10.,-.70,.70,24,Color(tint,.27*alpha),8.,true)
+				canvas.draw_arc(Vector2(-22,0),22.+i*10.,-.70,.70,24,tint,2.7,true)
+			canvas.draw_circle(Vector2(-22,0),5.,accent.lightened(.55))
+		return
 	if id=="laser_gate" or id=="rail_rift":
 		_plate(canvas,Vector2(-34,-21),Vector2(30,42),accent)
 		for wing in [-1.,1.]:

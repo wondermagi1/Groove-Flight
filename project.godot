@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="Groove Flight"
-config/version="0.86.0-rhythm-song-expansion"
+config/version="0.87.0-deforming-wave-weapons"
 run/main_scene="res://scenes/Main.tscn"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="BeatDriftPrototype"
