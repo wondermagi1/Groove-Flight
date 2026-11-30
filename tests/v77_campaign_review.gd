@@ -39,7 +39,7 @@ func check_tree() -> void:
 	check(game.state=="talents" and tree.tabs.size()==4,"Standalone workshop has four branches")
 	for branch in range(4):
 		tree.tabs[branch].pressed.emit()
-		check(tree.buttons.size()==4,"Four inspectable nodes per branch")
+		check(tree.buttons.size()==game.TALENTS.BRANCHES[branch].size()-1,"All nodes in each branch are inspectable")
 		var deep_id=game.TALENTS.BRANCHES[branch][4]
 		tree.buttons[deep_id].pressed.emit()
 		check(tree.selected_id==deep_id and tree.learn.disabled and game.talent_selection.is_empty(),"Can inspect a locked node without spending")

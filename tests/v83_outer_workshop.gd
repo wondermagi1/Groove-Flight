@@ -32,8 +32,8 @@ func verify_workshop() -> void:
 				var region=Rect2i(tree.buttons[id].icon_view.get_global_rect())
 				renders[frame.get_region(region).get_data().hex_encode().sha256_text()]=true
 			save_frame(frame,"talents-%d"%branch)
-	check(icons.size()==16,"All sixteen current talents are represented")
-	if DisplayServer.get_name()!="headless":check(renders.size()==16,"All sixteen icons render with a distinct shape")
+	check(icons.size()==game.TALENTS.ROWS.size(),"All current talents are represented")
+	if DisplayServer.get_name()!="headless":check(renders.size()==game.TALENTS.ROWS.size(),"All icons render with a distinct shape")
 	tree.select_branch(0);tree.select_node("drive")
 	check(tree.preview_heading.text.contains("需 3 点") and tree.preview_heading.text.contains("缺 1 点"),"Locked deep node quotes its entire path cost")
 	check(readouts(tree)==["470 → 500","1.60 秒 → 1.50 秒","10 → 12","0 → 0.75"],"Path preview uses the real ship values and all prerequisites")

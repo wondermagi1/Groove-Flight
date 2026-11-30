@@ -31,6 +31,10 @@ const NEPTUNE_SCAN_SECONDS=12.
 const NEPTUNE_CONVOY_SPEED=105.
 const NEPTUNE_CORE_HP=2250.
 
+static func endless_wave(wave: int) -> Dictionary:
+	var rank=clampi(wave-1,0,32)
+	return {"name":"无尽 · 第 %d 波"%wave,"seconds":minf(38.,25.+rank*.55),"budget":mini(380,72+rank*12),"elite":wave%3==0,"formation":"radial_bloom" if wave%4==0 else "battalion_grid"}
+
 ## A fresh Venus escort opens at baseline. Later planets start half a tier
 ## apart; completed objectives increase ordinary reinforcement pressure.
 static func reinforcement_rank(planet_index: int,completed: int) -> float:

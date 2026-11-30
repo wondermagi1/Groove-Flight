@@ -30,6 +30,7 @@ var stage: int=0
 var song_rate: float=1.
 var retime_salvos: bool=false
 var chart_id: String="mercury"
+var playlist
 var offset_seconds: float=0.
 var last_volley_at: float=-INF
 var notes: Array[Dictionary]=[]
@@ -104,7 +105,7 @@ func forecast(loadout,now: float,song_time: float=-1.) -> void:
 		var song_now=(now-offset)*rate
 		if song_cursor<0.:song_cursor=maxf(0.,song_now-hit_window()*rate)
 		while true:
-			var cue=CHART.next_cue(song_cursor,chart_id);var due=float(cue.song_due)/rate+offset
+			var cue=_song_cue(song_cursor);var due=float(cue.song_due)/rate+offset
 			if due>now+lookahead():break
 			song_cursor=float(cue.song_due)+.0001
 			if due<cutoff:continue
@@ -143,7 +144,10 @@ func forecast(loadout,now: float,song_time: float=-1.) -> void:
 	notes=notes.filter(func(n):return now-float(n.end)<2. or (n.has("sustain_steps") and n.status in ["holding","armed"]))
 	notes.sort_custom(func(a,b):return float(a.due)<float(b.due))
 func uses_mercury_cues() -> bool:
-	return music_chart and chart_id=="mercury"
+	return music_chart and playlist==null and chart_id=="mercury"
+
+func _song_cue(at: float) -> Dictionary:
+	return playlist.next_cue(at) if playlist!=null else CHART.next_cue(at,chart_id)
 func _cue_kind(cue: Dictionary) -> String:
 	var technique=str(cue.get("technique",""))
 	# Leave more room to steer in a bar with closely spaced cross-lane rolls.
@@ -157,8 +161,8 @@ func _cue_duration(cue: Dictionary,kind: String) -> float:
 func _next_completion(song_from: float) -> Dictionary:
 	# A charge can catch the end of an ongoing hold or roll. Pick the first
 	# playable completion, including a tap that falls before another note's tail.
-	var lookback=float(CHART.data(chart_id).max_gesture_duration)
-	var cue=CHART.next_cue(maxf(0.,song_from-lookback),chart_id)
+	var lookback=float(playlist.lookback) if playlist!=null else float(CHART.data(chart_id).max_gesture_duration)
+	var cue=_song_cue(maxf(0.,song_from-lookback))
 	var selected: Dictionary={}
 	var best=INF
 	while float(cue.song_due)<=best:
@@ -181,13 +185,13 @@ func _next_completion(song_from: float) -> Dictionary:
 		if ending+.000001>=song_from and ending<best:
 			best=ending
 			selected={"cue":cue,"kind":kind,"duration":duration}
-		cue=CHART.next_cue(float(cue.song_due)+.0001,chart_id)
+		cue=_song_cue(float(cue.song_due)+.0001)
 	return selected
 func _queue_song_event(event: Dictionary,track: int,offset: float,rate: float,earliest: float) -> void:
 	var song_from=maxf(0.,(earliest-offset)*rate)
 	var choice=_next_completion(song_from)
 	var cue: Dictionary=choice.get("cue",{})
-	if cue.is_empty():cue=CHART.next_cue(song_from,chart_id)
+	if cue.is_empty():cue=_song_cue(song_from)
 	var id="%d:%s"%[track,str(cue.id)]
 	for salvo in salvos:
 		if str(salvo.id)==id:

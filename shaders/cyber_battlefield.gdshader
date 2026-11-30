@@ -9,6 +9,7 @@ uniform vec4 planet_color : source_color=vec4(.6,.3,.95,1.);
 uniform vec4 sky_tint : source_color=vec4(.02,.01,.04,1.);
 uniform int quality_level=2;
 uniform float background_exposure=.9;
+uniform bool deep_space=false;
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 mat2 turn(float a){return mat2(vec2(cos(a),sin(a)),vec2(-sin(a),cos(a)));}
 float stroke(float d,float width,float aa){return 1.-smoothstep(width,width+aa,abs(d));}
@@ -24,6 +25,7 @@ void fragment(){
  if(planet_style==5)accent=vec3(.80,.64,.95);
  if(planet_style==6)accent=vec3(.20,.85,.88);
  if(planet_style==7)accent=vec3(.38,.29,1.);
+ if(deep_space)accent=vec3(.58,.37,.93);
  vec2 sky=turn(-.43+float(planet_style)*.07)*(p+vec2(.13,-.05))+world_position*.0000015;
  // One broad luminous cloud. Avoid crossing multi-frequency dark masks:
  // their valleys read as stacked shadows behind the game, rather than gas.
@@ -54,6 +56,7 @@ void fragment(){
  if(planet_style==5){radius=.34;center=vec2(.62,-.32);}
  if(planet_style==6){radius=.42;center=vec2(.66,-.34);}
  if(planet_style==7){radius=.51;center=vec2(.73,-.36);}
+ if(deep_space)center=vec2(150.,150.);
  vec2 q=p-center-world_position*.000001;
  float d=length(q),aa=max(fwidth(d),.0005);
  float body=1.-smoothstep(radius-aa,radius+aa,d);

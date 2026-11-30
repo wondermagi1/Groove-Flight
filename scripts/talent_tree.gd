@@ -61,7 +61,7 @@ class TalentCard extends Button:
 		stack.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		stack.alignment=BoxContainer.ALIGNMENT_CENTER
 		stack.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		stack.add_theme_constant_override("separation",3)
+		stack.add_theme_constant_override("separation",1)
 		spacing.add_child(stack)
 		title_view=_label(stack,16)
 		stat_view=_label(stack,12)
@@ -88,7 +88,9 @@ class Blueprint extends Control:
 	var ink: Color
 	var ids: Array=[]
 	var learned: Array=[]
+	var inspection_path: Array=[]
 	var ship: String
+	var show_ship=false
 	func arrange() -> void:
 		if cells.is_empty() or size.x<100.:return
 		var columns: Dictionary={}
@@ -103,13 +105,17 @@ class Blueprint extends Control:
 			columns[tier].append(id)
 			depth=maxi(depth,tier)
 		var width=minf((size.x-16.)/float(depth+1)-14.,218.)
-		var height=78.
+		var height=86.
+		var rows=1
+		for column in columns.values():rows=maxi(rows,column.size())
+		custom_minimum_size.y=maxf(238.,height+float(rows-1)*(height+16.)/.84)
+		show_ship=columns[depth].size()==1
 		for tier in columns:
 			var column: Array=columns[tier]
 			var x=8.+float(tier)/maxf(1.,float(depth))*(size.x-width-16.)
 			for index in range(column.size()):
 				var row=.5 if tier==0 else .16
-				if column.size()>1:row=lerpf(.16,.84,float(index)/float(column.size()-1))
+				if column.size()>1:row=lerpf(.08,.92,float(index)/float(column.size()-1))
 				var card: TalentCard=cells[ids.find(column[index])]
 				card.fit(width)
 				card.size=Vector2(width,height)
@@ -119,11 +125,12 @@ class Blueprint extends Control:
 		if cells.is_empty():return
 		for x in range(10,int(size.x)-4,25):
 			for y in range(8,int(size.y)-4,25):draw_circle(Vector2(x,y),.8,Color(ink,.15))
-		var bay=Vector2(size.x*.83,size.y*.80)
-		var radius=clampf(size.y*.11,17.,40.)
-		for side in range(4):
-			draw_arc(bay,radius+9.,PI*.5*side,PI*.5*side+.65,12,Color(ink,.44),1.,true)
-		preload("res://scripts/fleet_art.gd").draw_ship(self,bay,radius,-PI*.5,ship)
+		if show_ship:
+			var bay=Vector2(size.x*.87,size.y*.79)
+			var radius=clampf(size.y*.09,17.,34.)
+			for side in range(4):
+				draw_arc(bay,radius+9.,PI*.5*side,PI*.5*side+.65,12,Color(ink,.44),1.,true)
+			preload("res://scripts/fleet_art.gd").draw_ship(self,bay,radius,-PI*.5,ship)
 		for i in range(ids.size()):
 			var parent_index=ids.find(str(TALENTS.node_spec(ids[i]).requires))
 			if parent_index<0:continue
@@ -131,8 +138,9 @@ class Blueprint extends Control:
 			var child=cells[i].get_rect()
 			var a=Vector2(parent.end.x,parent.get_center().y)
 			var b=Vector2(child.position.x,child.get_center().y)
-			var half=(a.x+b.x)*.5
-			var wire=Color(ink,.90 if ids[i] in learned else (.54 if ids[parent_index] in learned else .25))
+			var half=lerpf(a.x,b.x,lerpf(.24,.76,a.y/maxf(1.,size.y)))
+			var inspecting=ids[i] in inspection_path
+			var wire=Color(ink,1. if inspecting else (.85 if ids[i] in learned else (.50 if ids[parent_index] in learned else .23)))
 			draw_polyline(PackedVector2Array([a,Vector2(half,a.y),Vector2(half,b.y),b]),wire,2.,true)
 			draw_circle(b,3.,wire)
 
@@ -347,6 +355,7 @@ func refresh() -> void:
 	graph_title.text=TALENTS.BRANCHES[branch_index][0]
 	graph_title.add_theme_color_override("font_color",ink)
 	graph.learned=learned
+	graph.inspection_path=remaining_path(selected_id,[])
 	graph.queue_redraw()
 	for id in buttons:
 		var row=TALENTS.node_spec(id)
@@ -359,7 +368,7 @@ func refresh() -> void:
 		button.title_view.add_theme_color_override("font_color",UI.TEXT if ready else UI.MUTED)
 		var gains: PackedStringArray=[]
 		for key in row.stats:gains.append(SHORT_NAMES[key]+" "+display_gain(key,float(row.stats[key])))
-		button.stat_view.text=" · ".join(gains)
+		button.stat_view.text="\n".join(gains)
 		button.stat_view.add_theme_color_override("font_color",tint)
 		button.state_view.text="已装配" if owned else ("可学习 · 1 点" if ready and free>0 else ("点数不足 · 1 点" if ready else "待解锁 · 1 点"))
 		button.state_view.add_theme_color_override("font_color",UI.GOLD if owned else UI.MUTED)
@@ -383,7 +392,7 @@ func refresh() -> void:
 		for key in TALENTS.node_spec(id).stats:
 			if key not in affected:affected.append(key)
 	if owned:
-		preview_heading.text="已计入当前舰体 · 节点增益"
+		preview_heading.text="当前舰体 · 节点标称增益"
 	elif path.size()>1:
 		preview_heading.text="当前 → 点亮前置与本节点（需 %d 点）"%path.size()
 	else:
@@ -396,8 +405,10 @@ func refresh() -> void:
 		label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		line.add_child(label)
 		var base=TALENTS.value(craft,key)
+		var result=TALENTS.value(after,key)
 		var value=display_value(key,base)
-		value+="   "+display_gain(key,float(spec.stats[key])) if owned else " → "+display_value(key,TALENTS.value(after,key))
+		value+="   "+display_gain(key,float(spec.stats[key])) if owned else " → "+display_value(key,result)
+		if not owned and is_equal_approx(base,result):value+=" · 已封顶"
 		var readout=heading(value,16,ink)
 		UI.typography(readout,16,"number")
 		line.add_child(readout)

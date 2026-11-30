@@ -143,6 +143,7 @@ func _activate(id: String) -> void:
 		"composer": game.open_composer()
 		"hangar": game.open_hangar()
 		"talents": game.open_talents()
+		"endless": game.open_endless()
 		"settings": game.show_settings()
 		"quit": get_tree().quit()
 

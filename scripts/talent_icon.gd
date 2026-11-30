@@ -93,3 +93,67 @@ func _draw() -> void:
 			stroke([Vector2(14,-11),Vector2(14,3),Vector2(6,11)])
 			stroke([Vector2(0,-9),Vector2(7,-1),Vector2(0,7),Vector2(-7,-1)],true)
 			dot(Vector2(0,13))
+		"bulkhead":
+			stroke([Vector2(-14,-12),Vector2(14,-12),Vector2(14,12),Vector2(-14,12)],true)
+			for x in [-7.,7.]:stroke([Vector2(x,-12),Vector2(x,12)])
+		"hardplate":
+			stroke([Vector2(0,-15),Vector2(15,-6),Vector2(12,9),Vector2(0,15),Vector2(-12,9),Vector2(-15,-6)],true)
+			stroke([Vector2(-8,0),Vector2(-3,5),Vector2(8,-6)])
+		"medbay":
+			stroke([Vector2(-14,-8),Vector2(14,-8),Vector2(14,11),Vector2(-14,11)],true)
+			stroke([Vector2(-7,-8),Vector2(-7,-14),Vector2(7,-14),Vector2(7,-8)])
+			stroke([Vector2(0,-4),Vector2(0,7)])
+			stroke([Vector2(-5,1),Vector2(5,1)])
+		"sealant":
+			stroke([Vector2(-13,-11),Vector2(13,-11),Vector2(13,11),Vector2(-13,11)],true)
+			stroke([Vector2(-9,7),Vector2(-4,-2),Vector2(0,3),Vector2(5,-6),Vector2(9,1)])
+		"survival_cell":
+			ring(Vector2.ZERO,13.)
+			stroke([Vector2(-6,-5),Vector2(0,-10),Vector2(6,-5),Vector2(0,9)],true)
+		"chamber":
+			stroke([Vector2(-13,-7),Vector2(13,-7),Vector2(13,10),Vector2(-13,10)],true)
+			for x in [-6.,6.]:stroke([Vector2(x,-11),Vector2(x,6)])
+		"bore":
+			for y in [-7.,7.]:stroke([Vector2(-15,y),Vector2(3,y),Vector2(3,y*.5),Vector2(15,y*.5)])
+			stroke([Vector2(-10,-12),Vector2(-10,12)])
+		"spotter":
+			stroke([Vector2(-15,0),Vector2(0,-9),Vector2(15,0),Vector2(0,9)],true)
+			ring(Vector2.ZERO,4.)
+			dot(Vector2(0,-14))
+		"analysis":
+			for index in range(3):stroke([Vector2(-13.+index*9.,10),Vector2(-13.+index*9.,3.-index*6.)])
+			stroke([Vector2(-14,13),Vector2(14,13)])
+		"predictor":
+			stroke([Vector2(-15.,9.),Vector2(-7.,0.),Vector2(3.,-5.),Vector2(13.,-12.)])
+			stroke([Vector2(5.,-12.),Vector2(13.,-12.),Vector2(13.,-4.)])
+			dot(Vector2(11,7))
+		"vernier":
+			for x in [-8.,8.]:
+				stroke([Vector2(x-4.,-7.),Vector2(x+4.,-7.),Vector2(x+5.,4.),Vector2(x-5.,4.)],true)
+				stroke([Vector2(x,7),Vector2(x,14)])
+		"sprint":
+			for x in [-10.,0.,10.]:stroke([Vector2(x-4.,-6.),Vector2(x+2.,0.),Vector2(x-4.,6.)])
+		"recovery":
+			draw_arc(Vector2.ZERO,12.,-.6,PI*1.43,28,ink,1.8,true)
+			stroke([Vector2(-9,-11),Vector2(-1,-12),Vector2(-4,-3)])
+		"gyro":
+			ring(Vector2.ZERO,12.)
+			draw_arc(Vector2.ZERO,17.,-.9,1.1,18,ink,1.6,true)
+			stroke([Vector2(-7,7),Vector2(7,-7)])
+			dot(Vector2.ZERO)
+		"slip":
+			stroke([Vector2(-13,10),Vector2(3,-13),Vector2(1,-3),Vector2(12,-3),Vector2(-4,13),Vector2(-2,3)],true)
+		"net":
+			stroke([Vector2(-14,-13),Vector2(-10,6),Vector2(0,14),Vector2(10,6),Vector2(14,-13)])
+			for y in [-6.,1.,7.]:stroke([Vector2(-9,y),Vector2(9,y)])
+		"locator":
+			stroke([Vector2(0,-14),Vector2(12,-4),Vector2(0,15),Vector2(-12,-4)],true)
+			ring(Vector2(0,-4),3.8)
+		"quartermaster":
+			for x in [-12.,0.,12.]:stroke([Vector2(x-4.,-7.),Vector2(x+4.,-7.),Vector2(x+4.,7.),Vector2(x-4.,7.)],true)
+		"refit":
+			stroke([Vector2(-14,10),Vector2(0,-11),Vector2(10,-7),Vector2(6,-2),Vector2(1,-3),Vector2(-8,13)],true)
+			dot(Vector2(12,9))
+		"workshop":
+			stroke([Vector2(-13,-6),Vector2(0,-13),Vector2(13,-6),Vector2(13,13),Vector2(-13,13)],true)
+			stroke([Vector2(-5,-2),Vector2(5,-2),Vector2(5,8),Vector2(-5,8)],true)

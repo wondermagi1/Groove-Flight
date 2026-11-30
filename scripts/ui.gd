@@ -72,6 +72,9 @@ func refresh() -> void:
 			talent_screen.game=game
 			root_control.add_child(talent_screen)
 		"solar": solar_screen()
+		"endless_setup":
+			var menu=preload("res://scripts/endless_setup.gd").new()
+			menu.build(self)
 		"composer","composer_loading": composer_screen()
 		"combat": hud()
 		"reward": reward_screen()
@@ -90,24 +93,25 @@ func title_screen() -> void:
 	var view=get_viewport().get_visible_rect().size
 	var compact=view.x<1500 or view.y<850
 	title_flight=TITLE.new(); title_flight.game=game; title_flight.name="InteractiveTitle"; root_control.add_child(title_flight)
-	var content=VBoxContainer.new(); content.position=view*Vector2(.10,.09 if compact else .12)
-	content.custom_minimum_size.x=minf(424,view.x*.35); content.add_theme_constant_override("separation",9 if compact else 13); root_control.add_child(content)
+	var content=VBoxContainer.new(); content.position=view*Vector2(.10,.075 if compact else .12)
+	content.custom_minimum_size.x=minf(424,view.x*.35); content.add_theme_constant_override("separation",7 if compact else 12); root_control.add_child(content)
 	content.add_child(label("GROOVE FLIGHT",55 if compact else 80))
 	content.add_child(label("节拍飞行",25 if compact else 32,UI.MUTED))
 	var spacer=Control.new(); spacer.custom_minimum_size.y=15 if compact else 27; content.add_child(spacer)
 	var entries=[
 		["hub","进入霓光港","01",Color("71e8dc")],
 		["solar","星球航图","02",Color("83cafa")],
-		["hangar","机库与驾驶员","03",Color("b1b9fa")],
-		["talents","舰装天赋   ·   %d 点可用"%(game.talent_points()-game.talent_selection.size()),"04",UI.GOLD],
-		["codex","武器图鉴","05",Color("8edfda")],
-		["settings","设置","06",Color("8fa9c1")],
-		["quit","退出","07",Color("71839a")]]
+		["endless","无尽演奏","03",Color("e3a5ec")],
+		["hangar","机库与驾驶员","04",Color("b1b9fa")],
+		["talents","舰装天赋   ·   %d 点可用"%(game.talent_points()-game.talent_selection.size()),"05",UI.GOLD],
+		["codex","武器图鉴","06",Color("8edfda")],
+		["settings","设置","07",Color("8fa9c1")],
+		["quit","退出","08",Color("71839a")]]
 	for entry in entries:
 		var id: String=entry[0]
 		var row=Button.new(); row.name="TitleEntry"+id.capitalize(); row.text=entry[1]
 		row.alignment=HORIZONTAL_ALIGNMENT_LEFT; row.focus_mode=Control.FOCUS_NONE
-		row.custom_minimum_size=Vector2(0,48 if compact else 54); row.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+		row.custom_minimum_size=Vector2(0,44 if compact else 52); row.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
 		row.add_theme_font_size_override("font_size",21 if compact else 24)
 		for state_name in ["normal","hover","pressed"]:
 			var style=StyleBoxFlat.new(); style.bg_color=Color(UI.TEXT,.065 if state_name=="hover" else (.10 if state_name=="pressed" else .008))
@@ -198,10 +202,14 @@ func update_hud() -> void:
 		if game.active_planet=="mercury" and game.mission.guard_phase>0:
 			wave_label.text="水星 · 信标 %d/%d"%[game.mission.done+1,total]
 			timer_label.text="回收" if game.mission.guard_phase==2 else "%02d"%ceili(game.BALANCE.BEACON_SECONDS-game.mission.guard_elapsed)
+	if game.endless_run:
+		wave_label.text="无尽 · 第 %d 波"%game.wave
+		timer_label.text=str(ceili(remaining))
 	if not game.free_music_run and game.boss_down and game.mission.enabled and not game.mission.complete():timer_label.text="撤离"
 	health_label.text="无敌练习 · 不计战绩" if game.free_music_run else "生命  %.1f / %d"%[game.health,game.loadout.max_health]
 	score_label.text="✦ %d   /   击破 %d"%[game.dust,game.kills]
 	notice_label.text="正在准备当前配装的音乐…" if game.music==game.standard_music and game.standard_music.compiling and not game.music.playing else (game.notice if game.music.timeline<game.notice_until else "")
+	if game.endless_run and notice_label.text.is_empty():notice_label.text="♪ "+str(game.PLANET_MUSIC.track(game.music_track_id()).title)
 	var view=get_viewport().get_visible_rect().size
 	tutorial_skip.visible=game.tutorial_active
 	notice_label.position=Vector2(view.x*.20,210. if game.wave==game.wave_count() else 150.) if game.tutorial_active else Vector2(maxf(680.,view.x*.42),76.)
@@ -309,6 +317,14 @@ func results_screen() -> void:
 	scroll.custom_minimum_size.y=minf(770.,get_viewport().get_visible_rect().size.y-128.); shell.add_child(scroll)
 	var content=VBoxContainer.new(); content.add_theme_constant_override("separation",14); content.size_flags_horizontal=Control.SIZE_EXPAND_FILL; scroll.add_child(content)
 	var destination=PLANETS.planet(game.active_planet)
+	if game.endless_run:
+		section_title(content,"无尽演奏 · 本局结束")
+		content.add_child(label("第 %d 波    击破 %d    得分 %d"%[game.wave,game.kills,game.score],24))
+		content.add_child(label("战斗 %d分%02d秒    最高第 %d 波"%[int(game.music.timeline)/60,int(game.music.timeline)%60,game.endless_record.wave],19,UI.MUTED))
+		content.add_child(button("原播放顺序再来一局 / R",game.start_endless))
+		content.add_child(button("编辑播放顺序",game.open_endless,UI.ACCENT))
+		content.add_child(button("返回主菜单",game.return_title,UI.MUTED))
+		return
 	section_title(content,destination.name+(" · 航线突破" if game.state=="victory" else " · 信号中断"),str(destination.cleartext) if game.state=="victory" else "")
 	if game.mission.enabled:content.add_child(label("任务：%s  %d/%d · %s"%[str(game.mission.spec().title),game.mission.done,int(game.mission.spec().goal),"完成" if game.mission.complete() else "未完成"],18,UI.GOLD))
 	content.add_child(label("击破 %d   /   得分 %d   /   最佳 %d"%[game.kills,game.score,game.best],24))
