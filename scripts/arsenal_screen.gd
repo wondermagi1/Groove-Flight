@@ -241,15 +241,21 @@ func refresh() -> void:
 	panel_rects.status = Rect2(22.0, top + attributes_height + 14.0, left_width, upper_height - attributes_height - 14.0)
 	panel_rects.inventory = Rect2(22.0, view.y - bottom_height - 20.0, left_width, bottom_height)
 	panel_rects.sequencer = Rect2(sequence_x, view.y - bottom_height - 20.0, sequence_width, bottom_height)
+	panel_rects.buffs = Rect2(view.x - right_width - 22.0, top, right_width, minf(630.0, view.y - top - 22.0))
 	if mode == "combat":
 		var flight_width: float = minf(620.0, sequence_width)
 		var flight_height: float = clampf(view.y * 0.13,96.0,104.0)
 		var flight_x: float=22.0 if not _panel_visible("panel_inventory") else sequence_x
+		if game.rhythm_required():
+			var keys: Rect2=preload("res://scripts/rhythm_tiles.gd").dock_rect(view)
+			var available=keys.position.x-flight_x-12.
+			if available<300. and _panel_visible("panel_inventory"):
+				flight_x=keys.end.x+12.
+				available=view.x-flight_x-22.
+			flight_width=minf(flight_width,available)
 		panel_rects.sequencer = Rect2(flight_x, view.y - flight_height - 18.0, flight_width, flight_height)
-	panel_rects.buffs = Rect2(view.x - right_width - 22.0, top, right_width, minf(630.0, view.y - top - 22.0))
-	if mode=="combat" and game.rhythm_required():
-		var rhythm_rect: Rect2=preload("res://scripts/rhythm_tiles.gd").dock_rect(view)
-		panel_rects.buffs.size.y=minf(panel_rects.buffs.size.y,maxf(120.,rhythm_rect.position.y-12.-top))
+		if _panel_visible("panel_sequencer") and panel_rects.buffs.intersects(panel_rects.sequencer):
+			panel_rects.buffs.size.y=panel_rects.sequencer.position.y-12.-top
 	if mode != "combat":
 		var shade := ColorRect.new()
 		shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -345,7 +351,13 @@ func _build_top(view: Vector2) -> void:
 		if pending_boons == null: pending_boons=[]
 		var pending_choice=game.get("reward_taken")
 		if pending_choice==null: pending_choice=true
-		resume.disabled = game.loadout.equipped_weapons() == 0 or (mode=="shop" and not pending_boons.is_empty() and not bool(pending_choice))
+		var awaiting_choice: bool=mode=="shop" and not pending_boons.is_empty() and not bool(pending_choice)
+		var route=game.get("expedition")
+		var dock: bool=mode=="shop" and route!=null and route.enabled
+		resume.disabled = game.loadout.equipped_weapons() == 0 or (awaiting_choice and not dock)
+		if dock:
+			resume.text=("跳过强化并返航" if awaiting_choice else "返回航线")+"  /  "+game.binding_name("interact")
+			if game.loadout.equipped_weapons()==0: resume.text="请先装备一件武器"
 		content.add_child(resume)
 		var hint := _label("拖动编排 · 右键卸下 · 同类同级可合成", 17, UI.QUIET)
 		hint.position = Vector2(maxf(680.0, view.x - 650.0), 79)

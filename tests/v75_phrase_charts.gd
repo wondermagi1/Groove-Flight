@@ -84,7 +84,7 @@ func capture() -> void:
 		var image=root.get_texture().get_image()
 		var tiles=game.ui.piano_tiles
 		var area=Rect2i(tiles.get_global_rect())
-		check(tiles.visible and area.size==Vector2i(224,330),"Compact live highway at 720p")
+		check(tiles.visible and area.size==Vector2i(224,274),"Compact live highway at 720p")
 		var path="res://tests/v75-mars-%s-%s.png"%[RenderingServer.get_current_rendering_method(),"reduced" if lite else "standard"]
 		check(image.get_region(area).save_png(path)==OK,"Capture playable score and lane materials")
 	game.mixer.reset_feedback()

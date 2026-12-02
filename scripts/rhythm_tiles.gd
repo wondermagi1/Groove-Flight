@@ -1,5 +1,5 @@
 extends Control
-## Right-docked song highway. Visual geometry and pointer hit geometry share helpers.
+## Bottom-center song highway. Drawing and pointer input use the same lane geometry.
 const UI=preload("res://scripts/ui_materials.gd")
 const SKIN=preload("res://scripts/rhythm_skin.gd")
 const TOP=34.
@@ -17,10 +17,10 @@ var hit_effects: Array[Dictionary]=[]
 var recent_grade: Dictionary={}
 var retry_at: float=-INF
 static func compact_size(view: Vector2) -> Vector2:
-	return Vector2(roundf(clampf(view.x*.135,224.,280.)),roundf(clampf(view.y*.44,330.,540.)))
+	return Vector2(roundf(clampf(view.x*.135,224.,280.)),roundf(clampf(view.y*.38,224.,432.)))
 static func dock_rect(view: Vector2) -> Rect2:
 	var dimensions=compact_size(view)
-	return Rect2(view-dimensions-Vector2(18,18),dimensions)
+	return Rect2(Vector2(roundf((view.x-dimensions.x)*.5),view.y-dimensions.y-14.),dimensions)
 func key_y() -> float:return size.y-KEY_HEIGHT-20.
 func lane_width() -> float:return size.x/3.
 func lane_gap() -> float:return clampf(roundf(lane_width()*.18),14.,18.)
@@ -57,7 +57,7 @@ func simultaneous_lanes(note: Dictionary) -> Array:
 func _ready() -> void:
 	mouse_filter=Control.MOUSE_FILTER_STOP;focus_mode=Control.FOCUS_NONE;font=UI.font();number_font=UI.role_font("number");clip_contents=true
 	display_font=UI.role_font("title")
-	frame_style=UI.surface(Color(SKIN.INK,.94),Color(SKIN.EDGE,.6),5,0)
+	frame_style=UI.surface(Color(SKIN.INK,.18),Color(SKIN.EDGE,.4),5,0)
 	if not game.rhythm.last_grade.is_empty():
 		recent_grade={"at":game.rhythm.result_at,"grade":game.rhythm.last_grade}
 	game.rhythm.feedback.connect(_receive_feedback)
@@ -105,7 +105,8 @@ func _draw() -> void:
 	var reduced=bool(game.settings.reduced_fx)
 	var ink: Color=SKIN.TRACK_INKS.get(game.rhythm.chart_id,SKIN.TAP)
 	draw_style_box(frame_style,Rect2(Vector2.ZERO,size))
-	SKIN.gradient(self,Rect2(1,1,size.x-2,TOP-1),Color(SKIN.WHITE,.05),Color.TRANSPARENT)
+	SKIN.gradient(self,Rect2(1,1,size.x-2,TOP-1),Color(SKIN.INK,.62),Color(SKIN.INK,.26))
+	SKIN.gradient(self,Rect2(1,judge_y-32.,size.x-2,48.),Color(SKIN.INK,0.),Color(SKIN.INK,.48))
 	# Fine frame accents stay inside the compact panel, away from the battlefield.
 	for x in [4.,size.x-4.]:
 		draw_line(Vector2(x,TOP),Vector2(x,TOP+12.),Color(SKIN.WHITE,.45),1.)

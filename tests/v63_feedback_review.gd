@@ -115,7 +115,7 @@ func run() -> void:
 	game.music.timeline=1.078
 	await capture("perfect-1920")
 	var expected=tiles.compact_size(tiles.get_viewport_rect().size)
-	check(tiles.size==expected and tiles.size.distance_to(Vector2(260,475))<=2.,"1080p board keeps compact right dock")
+	check(tiles.size==expected and tiles.size.distance_to(Vector2(259,410))<=1.,"1080p board keeps its compact runway")
 
 	root.size=Vector2i(1280,720);root.content_scale_size=root.size
 	game.settings.text_scale=1.2;game.ui.refresh();await frames(3)
@@ -126,7 +126,7 @@ func run() -> void:
 	check(game.mixer.last_player.stream==bank.combo,"Ordinary combo has dedicated cue")
 	add_note(0,2.65);add_note(2,2.80,"hold")
 	game.music.timeline=2.133
-	check(Vector2i(game.ui.piano_tiles.size)==Vector2i(224,330),"720p board keeps compact right dock")
+	check(Vector2i(game.ui.piano_tiles.size)==Vector2i(224,274),"720p board keeps its compact runway")
 	await capture("combo-1280")
 
 	game.rhythm.reset(3.,true);game.rhythm.last_serial=1000000;game.rhythm.music_chart=false;game.music.timeline=3.

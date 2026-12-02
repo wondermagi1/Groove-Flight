@@ -91,7 +91,7 @@ func _draw() -> void:
 		var edge=screen.clamp(Vector2(55,260),view-Vector2(55,190));var axis=(screen-view*.5).normalized();var side=axis.orthogonal()
 		if game.rhythm_required():
 			var dock: Rect2=preload("res://scripts/rhythm_tiles.gd").dock_rect(view).grow(28.)
-			if dock.has_point(edge):edge.x=dock.position.x-24.
+			if dock.has_point(edge):edge.y=dock.position.y-16.
 		draw_circle(edge,22.,Color(UI.INK,.65));draw_arc(edge,22.,0,TAU,24,Color(color,.7),1.5,true)
 		draw_colored_polygon(PackedVector2Array([edge+axis*13.,edge-axis*9.+side*8.,edge-axis*9.-side*8.]),color)
 		if m.planet=="mercury" or game.expedition.enabled:

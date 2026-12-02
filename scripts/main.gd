@@ -889,8 +889,10 @@ func toggle_all_panels() -> void:
 func open_editor() -> void:
 	if free_music_run: pause_game(); return
 	if state not in ["combat","reward"]: return
-	editor_return=state; state="editor"; editing_changed=false; selected_uid=-1; music.hold(true); ui.refresh()
-	standard_music.prepare(loadout)
+	editor_return=state
+	if state=="combat": editing_changed=false
+	state="editor"; selected_uid=-1; music.hold(true); ui.refresh()
+	if editor_return!="reward" or not expedition.enabled: standard_music.prepare(loadout)
 func open_weapon_codex() -> void:
 	if is_instance_valid(weapon_codex_overlay):
 		return
@@ -991,15 +993,13 @@ func merge_module(uid: int) -> bool:
 	selected_uid=uid; editing_changed=true; refresh_loadout_stats(); prepare_loadout(); sound("reward",-14); ui.refresh(); return true
 func continue_wave() -> bool:
 	if state!="reward" or loadout.equipped_weapons()==0: return false
-	if not reward_taken and not rewards.is_empty(): return false
+	if not expedition.enabled and not reward_taken and not rewards.is_empty(): return false
 	if is_instance_valid(lab): lab.deactivate()
 	if expedition.enabled:
-		if editing_changed and not (test_mode and simulation_only) and not standard_music.has_prepared(loadout):
-			pending_resume="wave";standard_music.prepare(loadout);return true
 		refresh_loadout_stats()
-		if editing_changed:
-			if not (test_mode and simulation_only):music.rebuild(loadout)
-			resync_pending()
+		# The expedition's PCM is a silent clock. Only future salvos depend on the loadout.
+		if editing_changed: resync_pending()
+		rewards.clear()
 		editing_changed=false;selected_uid=-1;state="combat";music.hold(false);ui.refresh()
 		expedition.timing.mark(music.timeline,expedition_shop_tier,"dock_exit",{"shop_seconds":run_shop_seconds,"wallet":dust})
 		return true
@@ -1132,8 +1132,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("fullscreen"):
 		settings.fullscreen=DisplayServer.window_get_mode()!=DisplayServer.WINDOW_MODE_FULLSCREEN
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if settings.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED); save_settings()
-	elif event.is_action_pressed("interact") and state=="combat":
-		open_expedition_dock()
+	elif event.is_action_pressed("interact") and expedition.enabled:
+		if state=="combat" and open_expedition_dock(): get_viewport().set_input_as_handled()
+		elif state=="reward" and continue_wave(): get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("editor"):
 		if state=="editor": close_editor()
 		elif state in ["combat","reward"]: open_editor()
@@ -2428,6 +2429,7 @@ func prepare_loadout() -> void:
 	# local phrase, melody counter or slot-based transposition.
 	weapon_beat_state.clear(); loadout.phrase_offsets.clear()
 	if rhythm_required():rhythm_voices.warm(loadout)
+	if expedition.enabled and (state=="reward" or (state=="editor" and editor_return=="reward")): return
 	if not (test_mode and simulation_only): standard_music.prepare(loadout)
 
 func formation_spawn_frame(outward: Vector2,count: int,style: String) -> Dictionary:
