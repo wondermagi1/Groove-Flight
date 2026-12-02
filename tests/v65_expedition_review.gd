@@ -21,9 +21,24 @@ func ticks(seconds: float) -> void:
 func target() -> Dictionary:
 	return game.by_id.get(game.mission.target_uid,{})
 
+func intercept_storm_guards() -> void:
+	var chase=game.mission.storm
+	for d in chase.pads:
+		game.player=chase.curve.sample_baked(d)
+		ticks(.05)
+	game.player=game.mission.beacon+Vector2(0.,-420.)
+	for i in range(440):
+		if chase.phase==chase.Phase.DEFENSE:break
+		ticks(.05)
+	check(chase.phase==chase.Phase.DEFENSE and chase.guards.size()==chase.GUARDS[chase.leg],"Pursuit delivers the full marked screen")
+
 func solve_sector() -> void:
 	var mission=game.mission
 	match mission.role():
+		"storm_chase":
+			intercept_storm_guards()
+			for guard in mission.storm.guards:game.hurt_enemy(guard,float(guard.hp)+1.,"pulse")
+			ticks(.05)
 		"collect":
 			game.player=mission.beacon;ticks(mission.scan_seconds()+.1)
 			if game.active_planet=="mercury":

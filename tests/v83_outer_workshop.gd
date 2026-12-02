@@ -57,22 +57,8 @@ func verify_workshop() -> void:
 func verify_outer() -> void:
 	start("jupiter")
 	var m=game.mission
-	game.player=m.beacon+Vector2(0.,420.)
-	ticks(.10)
-	if not m.pending.is_empty():
-		var landing: Vector2=m.pending.at
-		check(m.reserves_target_birth(Rect2(landing-Vector2.ONE*60.,Vector2.ONE*120.)),"Warned quarry preserves its entrance space")
-	ticks(1.25)
-	var quarry=target()
-	check(not quarry.is_empty(),"Windstorm quarry arrives")
-	if not quarry.is_empty():
-		quarry.hp=float(quarry.max_hp)*.4
-		ticks(.5)
-		check(quarry.speed==285.,"Wounded quarry starts a readable engine burn")
-		ticks(2.3)
-		check(quarry.pursuit_coast and quarry.speed==148.,"The burn leads to a slower interception window")
-		ticks(1.6)
-		check(not quarry.pursuit_coast and quarry.speed==285.,"Pursuit engine cycle continues without healing")
+	intercept_storm_guards()
+	check(m.storm.caption(game.music.timeline).contains("护卫") and m.done==0,"Jupiter displays its timed interception")
 	start("saturn")
 	var axis=m.gate_axis(game)
 	game.player=m.gate_entrance(game)
@@ -123,12 +109,7 @@ func capture_outer(id: String) -> void:
 	start(id)
 	var m=game.mission
 	if id=="jupiter":
-		game.player=m.beacon+Vector2(0.,470.)
-		ticks(1.4)
-		var quarry=target()
-		if not quarry.is_empty():
-			quarry.hp=float(quarry.max_hp)*.4
-			ticks(2.9)
+		intercept_storm_guards()
 	elif id=="saturn":
 		game.player=m.gate_entrance(game)
 		ticks(m.gate_seconds()+.1)

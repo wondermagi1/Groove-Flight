@@ -41,10 +41,9 @@ func _draw() -> void:
 					elif m.planet=="neptune":hint="跟住艇体光圈，拦截来袭敌机" if m.escort_moving else "进入护送圈，勘测艇才会前进"
 				"defend":
 					if m.relay_counterattack():hint="反扑正在靠近阵列 · 留在圈内拦截"
-				"hunt":
-					if m.target_uid>=0:
-						var quarry: Dictionary=game.by_id.get(m.target_uid,{})
-						hint="青色航向标出冷却时的内切点" if bool(quarry.get("pursuit_coast",false)) else "保持在标记舰内侧，观察它的转向"
+				"storm_chase":
+					hint=m.storm.hint(game.music.timeline)
+					color=m.STORM.ART.RED if m.storm.urgent else m.STORM.ART.JET
 				"gates":
 					if m.capture<m.gate_seconds():hint="在入口圈校准 · 拦截可提速"
 					else:hint="沿绿色方向穿过两座航门柱之间"

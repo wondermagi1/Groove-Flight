@@ -18,7 +18,10 @@ func check_ammo_and_audio(id: String) -> void:
 	var row=game.PLANET_MUSIC.track(id)
 	var db: float=game.planet_music.volume_db
 	check(absf(db+row.integrated_lufs+22.)<.02 and db+row.true_peak_dbtp<=-2.99,"Song loudness and peak at the actual player / "+id)
-	if id in ["mars","jupiter","saturn","uranus","neptune"]:
+	if id in ["jupiter","saturn"]:
+		var site=game.expedition.charted_dock(0)
+		check(game.expedition.point(0).distance_to(site)<300. and game.expedition._supply_site(game,Vector2.ZERO,1)==site,"Fixed checkpoint berth / "+id)
+	elif id in ["mars","uranus","neptune"]:
 		game.player=Vector2(520.,-1490.)
 		var destination: Vector2=game.expedition.point(1)
 		var site: Vector2=game.expedition._supply_site(game,Vector2(-1800.,0.),1)

@@ -49,6 +49,7 @@ static func player_safe(game,plan: Dictionary) -> bool:
 		if mission.patrols.reserves(swept) or mission.patrols.reserves(plan.rect):return false
 	if mission!=null and mission.enabled and mission.expedition:
 		if mission.reserves_target_birth(swept) or mission.reserves_target_birth(plan.rect):return false
+		if mission.planet in ["jupiter","saturn"] and (game.expedition.reserves_dock(swept) or game.expedition.reserves_dock(plan.rect)):return false
 	return Rect2(plan.rect).end.y<=game.player.y-PLAYER_CLEARANCE
 
 static func birth_grid(enemies: Array) -> Dictionary:

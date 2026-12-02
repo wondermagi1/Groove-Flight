@@ -3,6 +3,7 @@ extends RefCounted
 const DOCK_RADIUS=185.
 const BOSS_APPROACH=580.
 const MODELS=preload("res://scripts/expedition_models.gd")
+const STORM_ART=preload("res://scripts/storm_chase_art.gd")
 const CHART=preload("res://scripts/rhythm_chart.gd")
 const ARRIVAL=preload("res://scripts/enemy_arrival.gd")
 const BALANCE=preload("res://scripts/run_balance.gd")
@@ -14,7 +15,7 @@ const ROUTES={
 	"venus":{"size":Vector2(14800,15000),"points":[Vector2(-2660,-2440),Vector2(2320,-3250),Vector2(-3670,-4580)],"pressure":28,"spacing":3.85},
 	"earth":{"size":Vector2(15200,13800),"points":[Vector2(0,-740),Vector2(-1540,-2260),Vector2(1510,-3900)],"pressure":33,"spacing":3.45},
 	"mars":{"size":Vector2(15800,14400),"points":[Vector2(0,-900),Vector2(-1690,-2510),Vector2(1510,-4450)],"pressure":36,"spacing":3.25},
-	"jupiter":{"size":Vector2(17600,15200),"points":[Vector2(-360,-780),Vector2(-1560,-1850),Vector2(1330,-3100)],"pressure":46,"spacing":2.6},
+	"jupiter":{"size":Vector2(26400,24800),"points":[Vector2(-2270,-3260),Vector2(2380,-6230),Vector2(-2970,-9740)],"pressure":46,"spacing":2.6},
 	"saturn":{"size":Vector2(17800,15400),"points":[Vector2(300,-680),Vector2(1330,-1520),Vector2(-330,-2530),Vector2(-1510,-3680)],"pressure":44,"spacing":2.8},
 	"uranus":{"size":Vector2(16200,16600),"points":[Vector2(-240,-690),Vector2(-1040,-1840),Vector2(1180,-3080)],"pressure":48,"spacing":2.7},
 	"neptune":{"size":Vector2(18000,17400),"points":[Vector2(0,-590),Vector2(1910,-2510),Vector2(-1550,-3500),Vector2(1330,-4890)],"pressure":52,"spacing":2.5},
@@ -78,6 +79,7 @@ func _flagship_site(player: Vector2) -> Vector2:
 	return interior.get_center()
 
 func _supply_site(game,at: Vector2,completed: int) -> Vector2:
+	if game.active_planet in ["jupiter","saturn"]:return charted_dock(completed-1)
 	# These installations already have a physical berth at the completed objective.
 	if game.active_planet in ["mercury","venus","earth"]:return at
 	var next: Vector2=boss_site if game.mission.complete() else point(completed)
@@ -100,9 +102,23 @@ func _supply_site(game,at: Vector2,completed: int) -> Vector2:
 			best_score=score
 	return best
 
+func charted_dock(index: int) -> Vector2:
+	var prior=Vector2.ZERO if index==0 else point(index-1)
+	var axis=prior.direction_to(point(index))
+	return point(index)+axis.orthogonal()*265.*mirror+axis*85.
+
+func reserves_dock(area: Rect2) -> bool:
+	var margin=area.grow(DOCK_RADIUS)
+	for depot in docks:
+		if not depot.used and margin.has_point(depot.at):return true
+	return false
+
 func clear_sector(game,at: Vector2) -> void:
 	var completed=int(game.mission.done)
-	if game.mission.complete():boss_site=_flagship_site(game.player)
+	if game.mission.complete():
+		if game.active_planet=="jupiter":
+			boss_site=point(completed-1)+game.mission.storm.heading*1510.
+		else:boss_site=_flagship_site(game.player)
 	var site=_supply_site(game,at,completed)
 	docks.append({"at":site,"used":false,"sector":completed,"supply":0})
 	game.close_expedition_sector(completed)
@@ -207,6 +223,19 @@ func beacon_phase_hint(game) -> String:
 func draw_world(game) -> void:
 	if not enabled:return
 	var view=game.visible_world().grow(DOCK_RADIUS)
+	var charted=game.active_planet in ["jupiter","saturn"]
+	if charted and game.mission.done<route.points.size():
+		var next_site=charted_dock(game.mission.done)
+		if view.has_point(next_site):STORM_ART.dock_frame(game,next_site,game.mission.done+1,false,game.active_planet=="saturn")
+	if game.active_planet=="jupiter" and boss_site!=Vector2.INF and game.wave<game.wave_count():
+		var chase=game.mission.storm
+		var distance=maxf(0.,game.music.timeline-chase.clear_time)*700.
+		var at: Vector2=chase.ship.move_toward(boss_site,distance)
+		if view.has_point(at):
+			var arrival=smoothstep(750.,1510.,distance)
+			var angle=lerp_angle(chase.heading.angle(),at.direction_to(game.player).angle(),arrival)
+			var scale_value=lerpf(1.12,float(game.PLANETS.BOSS_RADII[4])/92.,arrival)
+			STORM_ART.flagship(game,at,angle,scale_value,game.music.timeline,at!=boss_site,true)
 	if boss_site!=Vector2.INF and game.wave<game.wave_count() and view.has_point(boss_site):
 		game.draw_arc(boss_site,160.,0.,TAU,48,Color("ff817e",.38),2.,true)
 		game.draw_arc(boss_site,190.,0.,TAU,48,Color("ff817e",.24),1.,true)
@@ -216,5 +245,6 @@ func draw_world(game) -> void:
 		if bool(depot.used) or not view.has_point(at):continue
 		var close=game.player.distance_to(at)<=DOCK_RADIUS
 		var color=Color("f5d393")
+		if charted:STORM_ART.dock_frame(game,at,int(depot.sector),true,game.active_planet=="saturn")
 		game.draw_arc(at,DOCK_RADIUS,0.,TAU,48,Color(color,.52 if close else .24),1.5,true)
 		MODELS.depot(game,at,close,int(depot.sector),game.binding_name("interact"))

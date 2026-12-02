@@ -1161,7 +1161,9 @@ func _physics_process(delta: float) -> void:
 	if dash_left>0:
 		dash_left-=delta; player+=dash_dir*1450*delta
 		fx.burst(player,Color("d5f9ff"),2,30)
-	else: player+=input*move_speed*(1.+float(stats_snapshot.get("move_percent",0)))*delta
+	else:
+		var boost=mission.STORM.BOOST if expedition.enabled and active_planet=="jupiter" and music.timeline<mission.storm.boost_until else 1.
+		player+=input*move_speed*(1.+float(stats_snapshot.get("move_percent",0)))*boost*delta
 	player=player.clamp(field().position+Vector2.ONE*18,field().end-Vector2.ONE*18)
 	var movement=clampf(Vector2(player).distance_to(previous_player)/maxf(1.,move_speed*delta),0.,1.)
 	engine_thrust=move_toward(engine_thrust,movement,delta*8.)
@@ -1477,6 +1479,7 @@ func update_enemies(delta: float) -> void:
 		elif enemy.kind=="boss":
 			var age=maxf(0.,music.timeline-float(enemy.born))
 			var approach=pow(1.-clampf(age/2.4,0.,1.),2.)
+			if expedition.enabled and active_planet=="jupiter":approach=0.
 			if enemy.has("ram_start") and music.timeline>=float(enemy.ram_start)-1. and music.timeline<float(enemy.ram_start):
 				enemy.at=enemy.ram_from
 			elif music.timeline>=float(enemy.get("ram_start",INF)) and music.timeline<float(enemy.get("ram_end",-1.)):
@@ -2166,6 +2169,7 @@ func _draw() -> void:
 			if not owner.is_empty(): draw_line(owner.at,enemy.at,Color(.3,.6,.8,.3),2.,true)
 		if music.timeline<float(enemy.get("conduct_until",-1.)): draw_arc(enemy.at,float(enemy.radius)+5.,0,TAU,16,Color("a8e6ff"),2.,true)
 		if batch and enemy.kind not in ["elite","boss"]:
+			if enemy.has("storm_guard"):MISSION.STORM.ART.guard_mark(self,enemy)
 			if bool(enemy.get("formation_leader",false)) or str(enemy.get("formation_phase","")) in ["失序","重整"]:
 				_draw_formation_status(enemy,pulse)
 			continue
@@ -2188,7 +2192,9 @@ func _draw() -> void:
 				draw_line(enemy.at+axis*float(enemy.radius)*.82,enemy.at+axis*entry_radius,Color("d8fbff",entry_fade*.50),1.2,true)
 		if enemy.kind=="boss":
 			BOSS_SCORE.draw_charge(self,enemy,music.timeline)
-			MACHINE_ART.draw(self,enemy,int(enemy.get("machine_style",0)),music.timeline,pulse)
+			if expedition.enabled and active_planet=="jupiter":
+				MISSION.STORM.ART.flagship(self,enemy.at,float(enemy.angle),float(enemy.radius)/92.,music.timeline,false,false,music.timeline<float(enemy.core_until))
+			else:MACHINE_ART.draw(self,enemy,int(enemy.get("machine_style",0)),music.timeline,pulse)
 		else: ART.draw_enemy(self,enemy.at,enemy.radius,enemy.angle,enemy.kind,enemy.flash,pulse)
 		_draw_formation_status(enemy,pulse)
 		if enemy.has("mars_role"):
@@ -2214,6 +2220,12 @@ func _draw() -> void:
 func _draw_flight_trail() -> void:
 	if flight_trail.size()<2: return
 	var accent=FLEET.ship(selected_ship).color.lerp(planet_rules.accent,.22)
+	if expedition.enabled and active_planet=="jupiter" and music.timeline<mission.storm.boost_until:
+		accent=MISSION.STORM.ART.JET
+		if not fx.reduced:
+			for side in [-1.,1.]:
+				var port=player+movement_facing.orthogonal()*side*9.-movement_facing*8.
+				draw_line(port-movement_facing*39.,port,Color(accent,.40),2.5,true)
 	for index in range(1,flight_trail.size()):
 		var a=flight_trail[index-1]; var b=flight_trail[index]
 		var start: Vector2=a.at; var finish: Vector2=b.at

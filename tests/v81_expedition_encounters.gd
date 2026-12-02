@@ -101,16 +101,11 @@ func check_outer_routes() -> void:
 	check(m.relay_counterattack() and game.expedition.docks.is_empty(),"Half quota escalates pressure without clearing the sector")
 	start("jupiter")
 	ticks(5.)
-	check(target().is_empty(),"The quarry stays dormant until the pilot approaches its orbit")
-	game.player=m.beacon+Vector2(0.,420.)
-	ticks(1.35)
-	var quarry=target()
-	check(not quarry.is_empty(),"The approaching pilot gets a warned quarry")
-	if not quarry.is_empty():
-		var aim: Vector2=quarry.mission_target
-		quarry.hp=float(quarry.max_hp)*.4
-		ticks(2.)
-		check(float(quarry.speed)==285. and Vector2(quarry.mission_target).distance_to(aim)>100.,"The wounded quarry follows its local orbit at higher speed")
+	check(m.storm.passed==0 and m.storm.guards.is_empty(),"Jupiter waits for launch before committing the flagship")
+	game.player=m.storm.objective(game.player)
+	var initial: Vector2=m.storm.ship
+	ticks(1.)
+	check(m.storm.passed==1 and initial.distance_to(m.storm.ship)>400.,"Crossing a jet starts the command ship's escape")
 	start("saturn")
 	var axis=m.gate_axis(game)
 	m.last_player=m.beacon-axis*65.
