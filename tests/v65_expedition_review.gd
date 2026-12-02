@@ -21,16 +21,26 @@ func ticks(seconds: float) -> void:
 func target() -> Dictionary:
 	return game.by_id.get(game.mission.target_uid,{})
 
-func intercept_storm_guards() -> void:
+func reach_storm_intercept() -> void:
 	var chase=game.mission.storm
 	for d in chase.pads:
 		game.player=chase.curve.sample_baked(d)
 		ticks(.05)
 	game.player=game.mission.beacon+Vector2(0.,-420.)
 	for i in range(440):
-		if chase.phase==chase.Phase.DEFENSE:break
+		if chase.phase!=chase.Phase.FLIGHT:break
 		ticks(.05)
-	check(chase.phase==chase.Phase.DEFENSE and chase.guards.size()==chase.GUARDS[chase.leg],"Pursuit delivers the full marked screen")
+
+func intercept_storm_guards() -> void:
+	reach_storm_intercept()
+	for i in range(120):
+		if chase_has_full_deployment():break
+		ticks(.05)
+	check(chase_has_full_deployment(),"Pursuit delivers the full enemy formation")
+
+func chase_has_full_deployment() -> bool:
+	var chase=game.mission.storm
+	return chase.phase==chase.Phase.DEFENSE and chase.guards.size()==chase.GUARDS[chase.leg]
 
 func solve_sector() -> void:
 	var mission=game.mission

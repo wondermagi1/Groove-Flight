@@ -121,13 +121,19 @@ static func draw_course(c,chase,view: Rect2,now: float) -> void:
 		c.draw_polyline(points,Color(tint,.075),8.,true)
 		c.draw_polyline(points,Color(tint,.18),1.5,true)
 
-static func guard_mark(c,enemy: Dictionary) -> void:
-	var at: Vector2=enemy.at
-	var top=at+Vector2(0.,-float(enemy.radius)-14.)
-	c.draw_colored_polygon(PackedVector2Array([top+Vector2(0,-6),top+Vector2(5,0),top+Vector2(0,6),top+Vector2(-5,0)]),RED)
-	var a=at+Vector2(-15.,float(enemy.radius)+7.)
-	c.draw_line(a,a+Vector2(30,0),INK,4.,true)
-	c.draw_line(a,a+Vector2(30.*clampf(float(enemy.hp)/float(enemy.max_hp),0.,1.),0.),GOLD,2.,true)
+static func escape_wake(c,path: Curve2D,distance: float,view: Rect2) -> void:
+	for i in range(14):
+		var start=maxf(0.,distance-65.-i*45.)
+		var finish=maxf(0.,start-45.)
+		if start<=finish:break
+		var a=path.sample_baked(start)
+		var b=path.sample_baked(finish)
+		if not view.has_point(a):continue
+		var side=b.direction_to(a).orthogonal()*38.
+		var bright=1.-float(i)/14.
+		for sign_value in [-1.,1.]:
+			c.draw_line(a+side*sign_value,b+side*sign_value,Color(JET,.27*bright),10.*bright,true)
+			c.draw_line(a+side*sign_value,b+side*sign_value,Color(IVORY,.78*bright),2.,true)
 
 static func dock_frame(c,at: Vector2,sector: int,open: bool,saturn: bool) -> void:
 	var tint=GOLD if open else Color("a0a0b7",.65)

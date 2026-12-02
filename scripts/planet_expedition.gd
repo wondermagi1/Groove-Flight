@@ -117,7 +117,7 @@ func clear_sector(game,at: Vector2) -> void:
 	var completed=int(game.mission.done)
 	if game.mission.complete():
 		if game.active_planet=="jupiter":
-			boss_site=point(completed-1)+game.mission.storm.heading*1510.
+			boss_site=game.mission.storm.prepare_flagship()
 		else:boss_site=_flagship_site(game.player)
 	var site=_supply_site(game,at,completed)
 	docks.append({"at":site,"used":false,"sector":completed,"supply":0})
@@ -229,10 +229,10 @@ func draw_world(game) -> void:
 		if view.has_point(next_site):STORM_ART.dock_frame(game,next_site,game.mission.done+1,false,game.active_planet=="saturn")
 	if game.active_planet=="jupiter" and boss_site!=Vector2.INF and game.wave<game.wave_count():
 		var chase=game.mission.storm
-		var distance=maxf(0.,game.music.timeline-chase.clear_time)*700.
-		var at: Vector2=chase.ship.move_toward(boss_site,distance)
+		STORM_ART.draw_course(game,chase,view,game.music.timeline)
+		var at: Vector2=chase.ship
 		if view.has_point(at):
-			var arrival=smoothstep(750.,1510.,distance)
+			var arrival=smoothstep(chase.length*.62,chase.length,chase.escape_distance)
 			var angle=lerp_angle(chase.heading.angle(),at.direction_to(game.player).angle(),arrival)
 			var scale_value=lerpf(1.12,float(game.PLANETS.BOSS_RADII[4])/92.,arrival)
 			STORM_ART.flagship(game,at,angle,scale_value,game.music.timeline,at!=boss_site,true)

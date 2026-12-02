@@ -58,7 +58,7 @@ func verify_outer() -> void:
 	start("jupiter")
 	var m=game.mission
 	intercept_storm_guards()
-	check(m.storm.caption(game.music.timeline).contains("护卫") and m.done==0,"Jupiter displays its timed interception")
+	check(m.storm.caption(game.music.timeline).contains("击坠") and m.done==0,"Jupiter displays its timed interception")
 	start("saturn")
 	var axis=m.gate_axis(game)
 	game.player=m.gate_entrance(game)

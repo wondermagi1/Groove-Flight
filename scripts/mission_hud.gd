@@ -42,7 +42,7 @@ func _draw() -> void:
 				"defend":
 					if m.relay_counterattack():hint="反扑正在靠近阵列 · 留在圈内拦截"
 				"storm_chase":
-					hint=m.storm.hint(game.music.timeline)
+					hint=m.storm.hint(game.music.timeline,game.player)
 					color=m.STORM.ART.RED if m.storm.urgent else m.STORM.ART.JET
 				"gates":
 					if m.capture<m.gate_seconds():hint="在入口圈校准 · 拦截可提速"
@@ -65,7 +65,10 @@ func _draw() -> void:
 		if m.complete():
 			caption="旗舰交战" if game.wave==game.wave_count() else "目标完成 · 前往旗舰坐标"
 			hint="击破旗舰后撤离"
-			if game.wave<game.wave_count():objective=game.expedition.boss_site
+			if game.wave<game.wave_count():
+				objective=game.expedition.boss_site
+				if m.planet=="jupiter" and m.storm.passed<m.storm.pads.size():
+					hint="穿过青色加速带 · 追上风暴王冠"
 		var depot: Dictionary=game.expedition.nearest_open_dock(game.player)
 		if not depot.is_empty():
 			var distance: float=game.player.distance_to(depot.at)

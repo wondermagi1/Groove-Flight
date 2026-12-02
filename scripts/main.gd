@@ -2169,7 +2169,6 @@ func _draw() -> void:
 			if not owner.is_empty(): draw_line(owner.at,enemy.at,Color(.3,.6,.8,.3),2.,true)
 		if music.timeline<float(enemy.get("conduct_until",-1.)): draw_arc(enemy.at,float(enemy.radius)+5.,0,TAU,16,Color("a8e6ff"),2.,true)
 		if batch and enemy.kind not in ["elite","boss"]:
-			if enemy.has("storm_guard"):MISSION.STORM.ART.guard_mark(self,enemy)
 			if bool(enemy.get("formation_leader",false)) or str(enemy.get("formation_phase","")) in ["失序","重整"]:
 				_draw_formation_status(enemy,pulse)
 			continue

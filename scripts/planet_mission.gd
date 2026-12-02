@@ -78,7 +78,7 @@ static func expedition_spec(id: String) -> Dictionary:
 		"jupiter":
 			route_spec.type="storm_chase"
 			route_spec.title="王冠追击"
-			route_spec.hint="穿越加速带，限时清除三段航路的护卫"
+			route_spec.hint="穿越加速带，每处拦截点限时 60 秒击坠普通敌机"
 		"saturn":route_spec.hint="在入口圈内校准，绿灯后沿箭头穿门"
 		"uranus":route_spec.hint="进入发亮的琴阵，依次完成两侧共振"
 		"neptune":route_spec.hint="扫描、护送、击破核心、双区共振"
@@ -266,7 +266,7 @@ func resonance_position(game,plate: int) -> Vector2:
 func objective_position(game) -> Vector2:
 	if not expedition:return beacon
 	match role():
-		"storm_chase":return storm.objective(game.player)
+		"storm_chase":return storm.objective(game.player,game.enemies)
 		"patrol":return patrols.focus(beacon)
 		"resonance":return resonance_position(game,resonance_plate)
 		"gates":
@@ -281,10 +281,10 @@ func relay_counterattack() -> bool:return relay_active and defended*2>=defense_q
 
 func enemy_defeated(game,enemy: Dictionary) -> void:
 	if not enabled or not expedition or complete() or failed:return
-	if role()=="storm_chase":
-		storm.credit(enemy,game.music.timeline)
-		return
 	if not game.SWARM.is_ordinary(enemy):return
+	if role()=="storm_chase":
+		storm.credit(game.music.timeline)
+		return
 	if role()=="gates":
 		var entrance=gate_entrance(game)
 		if capture>=gate_seconds() or not _inside(game,entrance,GATE_SCAN_RADIUS) or entrance.distance_to(enemy.at)>340.:return
@@ -311,7 +311,12 @@ func enemy_defeated(game,enemy: Dictionary) -> void:
 		game.mixer.play(game.mixer.samples.convoy_latch,"hit",-17.,1.12)
 
 func step(game) -> void:
-	if not enabled or game.state!="combat" or complete() or failed:return
+	if not enabled or game.state!="combat" or failed:return
+	if complete():
+		if role()=="storm_chase" and not game.flagship_wave():
+			storm.final_approach(game,last_player,game.music.timeline)
+			last_player=game.player
+		return
 	var now=float(game.music.timeline);var dt=clampf(now-last_time,0.,.1);last_time=now
 	_set_focus(game);_spawn_pending(game)
 	var gained=maxi(0,game.rhythm.hits-last_hits);last_hits=game.rhythm.hits
