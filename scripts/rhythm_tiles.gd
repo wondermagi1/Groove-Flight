@@ -113,9 +113,16 @@ func _draw() -> void:
 		draw_line(Vector2(x,key_y()-13.),Vector2(x,key_y()-2.),Color(SKIN.WHITE,.45),1.)
 	_draw_header(now,scale_value,reduced)
 	var hold_progress=[-1.,-1.,-1.]
+	var approach=[0.,0.,0.]
 	var emphasis=0.
 	for note in game.rhythm.notes:
 		var due=float(note.due)
+		var until_input=game.rhythm.input_due(note)-now
+		if until_input>=-game.rhythm.hit_window() and until_input<=.48:
+			for track in note.required:
+				if game.rhythm.accepts_lane(note,track):
+					var light=1.-smoothstep(.0,.48,maxf(0.,until_input))
+					approach[track]=maxf(approach[track],light)
 		if not reduced and bool(note.get("accent",false)):
 			# Use the local song cue, including calibration, for the rail accent.
 			var distance=(due-now)/.09 if now<due else (now-due)/game.rhythm.hit_window()
@@ -133,7 +140,7 @@ func _draw() -> void:
 		var key=game.binding_name(ACTIONS[track]);var key_size=roundi(15.*scale_value)
 		while key_size>9 and font.get_string_size(key,HORIZONTAL_ALIGNMENT_LEFT,-1,key_size).x>rect.size.x-10.:key_size-=1
 		_center_text(key,Vector2(rect.position.x,key_y()+21.),rect.size.x,key_size,SKIN.HOLD if progress>=0. else SKIN.WHITE)
-		SKIN.timing_rail(self,Vector2((track+.5)*lane,judge_y),rect.size.x+6.,emphasis)
+		SKIN.timing_rail(self,Vector2((track+.5)*lane,judge_y),rect.size.x+6.,emphasis,approach[track],reduced)
 	for note in game.rhythm.notes:
 		var beat=int(note.get("beat",-1))
 		if beat<0 or beat%4!=0:continue

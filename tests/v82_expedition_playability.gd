@@ -42,13 +42,15 @@ func verify_gate() -> void:
 	for index in range(20):
 		var enemy=game.spawn_enemy("mote",entry+Vector2(90.,0.))
 		game.hurt_enemy(enemy,400.,"pulse")
-	check(is_equal_approx(m.capture,5.6) and is_equal_approx(m.gate_assist,5.6),"Defending the entrance advances calibration but cannot skip over 40 percent")
-	ticks(8.5)
+	var assist=m.gate_seconds()*game.BALANCE.SATURN_KILL_CREDIT_LIMIT
+	check(is_equal_approx(m.capture,assist) and is_equal_approx(m.gate_assist,assist),"Defending the entrance advances calibration but cannot skip over 40 percent")
+	ticks(m.gate_seconds()-assist+.1)
 	var axis=m.gate_axis(game)
 	game.player=m.beacon+axis*90.
 	check(m.objective_position(game)==entry,"A pilot on the exit side is guided back to the entrance")
 	game.player=m.beacon-axis*90.;ticks(.05)
 	game.player=m.beacon+axis*90.;ticks(.05)
+	finish_outer_minute()
 	check(m.done==1 and m.gate_assist==0.,"A valid gate passage grants one sector and resets the assist")
 
 func verify_mars() -> void:

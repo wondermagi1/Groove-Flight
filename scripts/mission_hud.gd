@@ -62,6 +62,12 @@ func _draw() -> void:
 					elif m.done==0:hint=game.expedition.beacon_phase_hint(game)
 					else:hint="在防区内拦截敌机"
 				2:hint="进入金色内环领取星屑"
+		if m.timed_objective() and m.objective_secured:
+			caption="核心已击破" if m.role()=="destroy" else "航段目标已达成"
+			hint="保护勘测艇，等待补给开放" if m.role()=="escort" else "保持机动，掩护至补给开放"
+			objective=Vector2.INF
+		elif m.timed_objective() and not m.complete() and is_inf(m.active_deadline()):
+			hint="抵达后开始 60 秒任务"
 		if m.complete():
 			caption="旗舰交战" if game.wave==game.wave_count() else "目标完成 · 前往旗舰坐标"
 			hint="击破旗舰后撤离"

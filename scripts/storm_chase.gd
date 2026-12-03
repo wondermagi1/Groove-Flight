@@ -4,7 +4,7 @@ const ART=preload("res://scripts/storm_chase_art.gd")
 const NAMES=["云顶尾流","赤斑切线","风眼封锁"]
 const GUARDS=[16,24,32]
 const QUOTAS=[12,18,24]
-const LIMIT=60.
+const LIMIT=preload("res://scripts/run_balance.gd").OUTER_STAGE_SECONDS
 const SPEED=[555.,630.,705.]
 const ESCAPE_SPEED=1450.
 const ESCAPE_LEAD=1600.
@@ -233,7 +233,7 @@ func step(game,previous: Vector2,now: float,dt: float) -> bool:
 		return false
 	_update_departure(now)
 	if phase==Phase.DEFENSE:
-		if defeated>=QUOTAS[leg]:
+		if now>=deadline and defeated>=QUOTAS[leg]:
 			markers.clear()
 			for guard in guards:
 				guard.speed=guard.storm_cruise
@@ -264,6 +264,7 @@ func caption(now: float) -> String:
 	return "%d/3 %s · 加速带 %d/%d"%[leg+1,NAMES[leg],passed,pads.size()]
 
 func hint(now: float,player: Vector2) -> String:
+	if phase==Phase.DEFENSE and defeated>=QUOTAS[leg]:return "击坠已达标 · 掩护追踪信号至倒计时结束"
 	if urgent:return "最后五秒 · 继续击坠敌机"
 	if phase==Phase.DEFENSE:return "所有普通敌机均计入击坠数"
 	if phase==Phase.WARNING:return "王冠舰正在撤离 · 留守敌机即将入场"

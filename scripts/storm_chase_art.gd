@@ -135,7 +135,7 @@ static func escape_wake(c,path: Curve2D,distance: float,view: Rect2) -> void:
 			c.draw_line(a+side*sign_value,b+side*sign_value,Color(JET,.27*bright),10.*bright,true)
 			c.draw_line(a+side*sign_value,b+side*sign_value,Color(IVORY,.78*bright),2.,true)
 
-static func dock_frame(c,at: Vector2,sector: int,open: bool,saturn: bool) -> void:
+static func dock_frame(c,at: Vector2,open: bool,saturn: bool) -> void:
 	var tint=GOLD if open else Color("a0a0b7",.65)
 	var tilt=.28 if saturn else -.28
 	c.draw_set_transform(at,tilt,Vector2(1.,.64))
@@ -144,5 +144,3 @@ static func dock_frame(c,at: Vector2,sector: int,open: bool,saturn: bool) -> voi
 		c.draw_arc(Vector2.ZERO,90.,a,a+.87,20,tint,4.,true)
 		c.draw_arc(Vector2.ZERO,100.,a+.14,a+.74,16,Color(tint,.34),1.5,true)
 	c.draw_set_transform(Vector2.ZERO,0.,Vector2.ONE)
-	if not open:
-		c.draw_string(UI.role_font(),at+Vector2(-75,8),"第 %d 段完成后开放"%sector,HORIZONTAL_ALIGNMENT_CENTER,150,14,tint)

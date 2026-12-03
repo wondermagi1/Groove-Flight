@@ -161,6 +161,7 @@ func run() -> void:
 		var departed_ship: Vector2=chase.ship
 		game.hurt_enemy(last,float(last.hp)+1.,"pulse")
 		ticks(.05)
+		finish_outer_minute()
 		check(game.mission.done==stage+1 and route.docks.size()==stage+1,"Exactly one supply and sector awarded")
 		check(survivor.hp>0. and not survivor.has("storm_guard"),"Meeting the quota releases remaining enemies to ordinary pursuit")
 		if stage<2:

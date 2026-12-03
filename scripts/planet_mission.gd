@@ -18,6 +18,7 @@ const MARS=preload("res://scripts/mars_patrols.gd")
 const STORM=preload("res://scripts/storm_chase.gd")
 const GATE_SCAN_RADIUS=210.
 const PLATE_RADIUS=200.
+const TIMEOUT_REASONS={"gates":"未穿过航门","resonance":"琴阵共振不足","collect":"扫描未完成","escort":"勘测艇未抵达","destroy":"核心仍在线"}
 var enabled: bool=false
 var expedition: bool=false
 var planet: String="mercury"
@@ -57,6 +58,15 @@ var resonance_plate=0
 var gate_assist=0.
 var resonance_hit_at=-INF
 var scan_checkpoint=0
+var sector_deadline: float=INF
+var objective_secured=false
+
+func timed_objective() -> bool:
+	return expedition and planet in ["saturn","uranus","neptune"]
+
+func active_deadline() -> float:
+	if complete() or failed:return INF
+	return storm.deadline if role()=="storm_chase" else sector_deadline
 static func expedition_spec(id: String) -> Dictionary:
 	var data: Dictionary=SPECS.get(id,SPECS.mercury)
 	var route_spec=data.duplicate()
@@ -90,6 +100,7 @@ func role() -> String:
 
 func engaged(game) -> bool:
 	if not focus_set or complete() or failed:return false
+	if is_finite(active_deadline()):return true
 	match role():
 		"collect":
 			var radius=BALANCE.BEACON_GUARD_RADIUS if planet=="mercury" and guard_phase==1 else sample_radius()
@@ -111,6 +122,8 @@ func reset(game,active: bool) -> void:
 	escort_progress=0.;escort_moving=false;escort_heading=Vector2.UP;relay_active=false
 	patrols.reset(0.);resonance_plate=0;gate_assist=0.;resonance_hit_at=-INF;scan_checkpoint=0
 	storm=STORM.new()
+	sector_deadline=INF
+	objective_secured=false
 	hostiles.clear();pending.clear();target_uid=-1;reward_waves.clear();focus_set=false;message="";last_target_beat=-1
 	start_anchor=game.player;beacon=game.player+Vector2(0,-390);last_player=game.player;last_time=0.;last_hits=0
 	if role()=="defend":beacon=game.player+Vector2(0,-210)
@@ -125,6 +138,7 @@ func sample_radius() -> float:return 160. if planet=="mercury" else 110.
 func is_beacon_defense() -> bool:return expedition and planet=="mercury" and guard_phase==1
 func protected_objective() -> bool:
 	if expedition and planet=="earth":return relay_active
+	if expedition and planet=="neptune" and role()=="escort":return is_finite(sector_deadline)
 	return is_beacon_defense() or role() in ["escort","defend"]
 func _safe_point(game,preferred: Vector2,radius: float=65.,avoid_formations: bool=false) -> Vector2:
 	for i in range(65):
@@ -156,6 +170,9 @@ func _set_focus(game) -> void:
 	elif role()=="escort":
 		if str(spec().type)=="finale":beacon=game.player+Vector2(0,-120)
 		if expedition:
+			if planet=="neptune":
+				var launch: Vector2=game.expedition.point(done-1)
+				beacon=launch.move_toward(route_point,740.)
 			escort_start=beacon
 			escort_heading=(escort_goal(game)-escort_start).normalized()
 			escort_progress=0.
@@ -177,8 +194,22 @@ func wave_cleared(game) -> void:
 	if str(spec().type)=="defend":defended=mini(7,defended+1);done=defended
 	if role() in ["escort","defend"]:beacon_hp=minf(180.,beacon_hp+12.)
 func _advance(game) -> void:
+	if timed_objective():
+		if objective_secured or not is_finite(sector_deadline) or game.music.timeline>sector_deadline:return
+		objective_secured=true
+		escort_moving=false
+		game.notice="目标达成 · 掩护至补给窗口开启"
+		game.notice_until=game.music.timeline+2.
+		game.fx.ring(beacon,MODELS.CYAN,135.,.5)
+		game.sound("reward",-15.)
+		return
+	_clear_sector(game)
+
+func _clear_sector(game) -> void:
 	var at=beacon
 	var completed_role=role()
+	sector_deadline=INF
+	objective_secured=false
 	done+=1;capture=0.;resonance=0;focus_set=false;target_uid=-1;pending.clear()
 	guard_phase=0;guard_elapsed=0.;relay_active=false;resonance_plate=0;gate_assist=0.;resonance_hit_at=-INF;scan_checkpoint=0
 	patrols.reset(float(game.music.timeline)+2.)
@@ -256,7 +287,7 @@ func gate_seconds() -> float:return BALANCE.SATURN_CALIBRATION[mini(done,3)]
 func scan_seconds() -> float:return BALANCE.NEPTUNE_SCAN_SECONDS if expedition and planet=="neptune" else .8
 
 func resonance_quota() -> int:
-	return [3,4,5][mini(done,2)] if expedition else 4
+	return [6,7,8][mini(done,2)] if expedition else 4
 
 func resonance_position(game,plate: int) -> Vector2:
 	if not expedition:return beacon
@@ -265,6 +296,7 @@ func resonance_position(game,plate: int) -> Vector2:
 
 func objective_position(game) -> Vector2:
 	if not expedition:return beacon
+	if objective_secured:return beacon
 	match role():
 		"storm_chase":return storm.objective(game.player,game.enemies)
 		"patrol":return patrols.focus(beacon)
@@ -281,6 +313,9 @@ func relay_counterattack() -> bool:return relay_active and defended*2>=defense_q
 
 func enemy_defeated(game,enemy: Dictionary) -> void:
 	if not enabled or not expedition or complete() or failed:return
+	if planet=="neptune" and role()=="destroy" and int(enemy.uid)==target_uid:
+		_advance(game)
+		return
 	if not game.SWARM.is_ordinary(enemy):return
 	if role()=="storm_chase":
 		storm.credit(game.music.timeline)
@@ -321,6 +356,28 @@ func step(game) -> void:
 	_set_focus(game);_spawn_pending(game)
 	var gained=maxi(0,game.rhythm.hits-last_hits);last_hits=game.rhythm.hits
 	if not available(game) or not focus_set:last_player=game.player;return
+	if timed_objective():
+		if not is_finite(sector_deadline):
+			var arrived=target_uid>=0 if role()=="destroy" else engaged(game)
+			if arrived:
+				sector_deadline=now+BALANCE.OUTER_STAGE_SECONDS
+				game.expedition.timing.mark(now,done+1,"outer_stage_start",{"objective":role()})
+				game.notice="第 %d 航段 · 一分钟行动开始"%(done+1)
+				game.notice_until=now+1.6
+		if now>=sector_deadline and objective_secured:
+			_clear_sector(game)
+			last_player=game.player
+			return
+		if now>sector_deadline:
+			failed=true
+			game.last_damage_reason="第 %d 航段超时 · %s"%[done+1,TIMEOUT_REASONS[role()]]
+			game.receipt.death_reason=game.last_damage_reason
+			game.finish_run(false)
+			return
+		if objective_secured:
+			last_player=game.player
+			_update_targets(game)
+			return
 	match role():
 		"collect":
 			if expedition and planet=="mercury":_step_beacon(game,dt)
@@ -387,7 +444,7 @@ func step(game) -> void:
 	_update_targets(game)
 
 func _scan_neptune(game) -> void:
-	var checkpoint=mini(3,floori(capture/4.))
+	var checkpoint=mini(3,floori(capture/(scan_seconds()/3.)))
 	if checkpoint==0 or checkpoint<=scan_checkpoint:return
 	scan_checkpoint=checkpoint
 	game.fx.ring(beacon,game.planet_rules.accent,sample_radius(),.36)
@@ -408,7 +465,7 @@ func _step_convoy(game,goal: Vector2,dt: float) -> void:
 	escort_moving=_inside(game,beacon,escort_radius())
 	if not escort_moving:return
 	var previous=beacon
-	var speed=BALANCE.NEPTUNE_CONVOY_SPEED
+	var speed=escort_start.distance_to(goal)/BALANCE.NEPTUNE_ESCORT_SECONDS
 	if planet=="venus":
 		var gap: float=game.player.distance_to(beacon)
 		var bend=smoothstep(.25,.43,escort_progress)*(1.-smoothstep(.56,.77,escort_progress))
@@ -504,6 +561,9 @@ func caption(game) -> String:
 		if guard_phase==2:return "信标防守完成"
 		return "接通信标 %d/3"%(done+1)
 	if not available(game):return "阶段 %d/%d · 第%d波开放下个目标"%[done,int(spec().goal),unlock_wave()]
+	if timed_objective() and is_inf(sector_deadline):
+		var destination={"gates":"航门入口","resonance":"第一琴阵","collect":"扫描站","escort":"勘测艇","destroy":"终潮核心"}
+		return "%d/%d · 前往%s"%[done+1,int(spec().goal),destination[role()]]
 	if expedition and planet=="venus":
 		var action="靠近勘测艇"
 		if escort_moving:action="过弯 · 贴近跟船" if convoy_turning() else "护送"

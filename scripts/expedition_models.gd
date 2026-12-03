@@ -174,18 +174,39 @@ static func guard_feedback(canvas: CanvasItem,at: Vector2,origin: Vector2,age: f
 	else:
 		canvas.draw_line(tail,point,Color("fff3ce",fade),1.8,true)
 
-static func depot(canvas: CanvasItem,at: Vector2,close: bool,sector: int,interact: String) -> void:
-	plate(canvas,at+Vector2(8,11),46.,6,SHADOW)
-	plate(canvas,at+Vector2(0,5),41.,6,DARK)
-	plate(canvas,at,34.,6,PANEL)
+enum Berth { LOCKED, OPEN, USED }
+static func depot(canvas: CanvasItem,at: Vector2,close: bool,sector: int,interact: String,tint: Color,state: Berth,now: float) -> void:
+	var available=state==Berth.OPEN
+	var lamp=AMBER if available else EDGE.darkened(.45)
+	var metal=PANEL.lerp(tint,.20).darkened(.05 if available else .38)
+	# Two cargo arms flank the recessed landing deck. Running lights lead in from below.
+	deck(canvas,at,40.,9.,metal,EDGE)
 	for side in [-1.,1.]:
-		var rail=at+Vector2(side*32.,0)
-		canvas.draw_line(rail-Vector2(0,21),rail+Vector2(0,21),AMBER,3.,true)
-	canvas.draw_rect(Rect2(at-Vector2(15,13),Vector2(30,26)),DARK)
-	canvas.draw_line(at-Vector2(9,0),at+Vector2(9,0),AMBER,3.,true)
-	canvas.draw_line(at-Vector2(0,9),at+Vector2(0,9),AMBER,3.,true)
+		var joint=at+Vector2(side*42.,-4.)
+		canvas.draw_line(at,joint,DARK,15.,true)
+		deck(canvas,joint,15.,7.,metal.lightened(.12),EDGE)
+		var arm=joint+Vector2(side*11.,4.)
+		var hull=PackedVector2Array([arm+Vector2(-9.,-25.),arm+Vector2(7.,-25.),arm+Vector2(12.,-16.),arm+Vector2(10.,24.),arm+Vector2(1.,33.),arm+Vector2(-10.,24.)])
+		canvas.draw_colored_polygon(Transform2D(0.,Vector2(0,5))*hull,DARK)
+		canvas.draw_colored_polygon(hull,metal)
+		SHAPE.edge(canvas,hull,EDGE,1.)
+		for k in range(4):
+			var bay=arm+Vector2(-6.,-16.+k*9.)
+			canvas.draw_rect(Rect2(bay,Vector2(12,5)),DARK)
+			canvas.draw_line(bay,bay+Vector2(9.,0.),tint.darkened(.42),1.)
+		for k in range(3):
+			var light=at+Vector2(side*(18.+k*3.),15.+k*12.)
+			var strength=.7+.3*cos(now*3.+float(k)*1.5) if available else .45
+			canvas.draw_circle(light,2.8,Color(lamp,strength))
+	deck(canvas,at+Vector2(0,-11.),20.,5.,DARK,lamp)
+	var cross=at+Vector2(0,-12.)
+	canvas.draw_line(cross-Vector2(9,0),cross+Vector2(9,0),lamp,3.,true)
+	canvas.draw_line(cross-Vector2(0,9),cross+Vector2(0,9),lamp,3.,true)
+	if state==Berth.USED and not close:return
 	var font=UI.role_font()
 	var title=interact+"  补给站" if close else "补给 %02d"%sector
+	if state==Berth.LOCKED:title="第 %d 段后开放"%sector
+	if state==Berth.USED:title="已补给"
 	var width=font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x
 	canvas.draw_string_outline(font,at+Vector2(-width*.5,-58.),title,HORIZONTAL_ALIGNMENT_LEFT,-1,18,5,SHADOW)
-	canvas.draw_string(font,at+Vector2(-width*.5,-58.),title,HORIZONTAL_ALIGNMENT_LEFT,-1,18,AMBER)
+	canvas.draw_string(font,at+Vector2(-width*.5,-58.),title,HORIZONTAL_ALIGNMENT_LEFT,-1,18,lamp)

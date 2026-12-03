@@ -31,6 +31,8 @@ static func outline(canvas: CanvasItem,rect: Rect2,color: Color,corner: float=3.
 	var points=cut(rect,corner);points.append(points[0]);canvas.draw_polyline(points,color,1.,true)
 static func head(canvas: CanvasItem,rect: Rect2,color: Color,clip: Rect2,reduced: bool,held: bool=false,accent: bool=false) -> void:
 	if not rect.has_area():return
+	var silhouette=rect.grow(1.).intersection(clip)
+	canvas.draw_colored_polygon(cut(silhouette,3.),Color(INK,.86))
 	if not reduced:
 		for spread in [4.,2.]:
 			var glow=rect.grow_individual(1.,spread,1.,spread).intersection(clip)
@@ -131,14 +133,20 @@ static func receptor(canvas: CanvasItem,rect: Rect2,pressed: bool,hold_progress:
 	canvas.draw_line(a,b,Color(color,.21),2.)
 	if sustaining:canvas.draw_line(a,a.lerp(b,hold_progress),color,2.)
 
-static func timing_rail(canvas: CanvasItem,center: Vector2,lane: float,accent: float) -> void:
+static func timing_rail(canvas: CanvasItem,center: Vector2,lane: float,accent: float,approach: float=0.,reduced: bool=false) -> void:
 	var span=lane*.5-6.
+	canvas.draw_line(center-Vector2(span,0),center+Vector2(span,0),Color(INK,.86),5.)
 	canvas.draw_line(center-Vector2(span,0),center+Vector2(span,0),Color(TAP,.23+accent*.37),4.)
 	canvas.draw_line(center-Vector2(span,0),center+Vector2(span,0),Color(WHITE,.83),1.)
 	for side in [-1.,1.]:
 		var edge=center+Vector2(span*side,0)
 		canvas.draw_line(edge+Vector2(-side*4.,-4.),edge,Color(TAP,.49+accent*.51),1.2,true)
 	diamond(canvas,center,2.3+accent*1.1,WHITE)
+	if approach>0.:
+		var distance=span*(.53 if reduced else lerpf(.93,.18,approach))
+		for side in [-1.,1.]:
+			var pin=center+Vector2(side*distance,-3.)
+			canvas.draw_line(pin,pin-Vector2(side*3.,3.),Color(TAP,.35+.65*approach),2.,true)
 
 static func impact(canvas: CanvasItem,center: Vector2,lane: float,age: float,event: Dictionary,reduced: bool,planet: String="") -> void:
 	var grade=str(event.grade)

@@ -155,6 +155,12 @@ func advance_incursion(game) -> void:
 	var rank=BALANCE.reinforcement_rank(int(game.planet_rules.planet_style),mini(stage,route.points.size()-1))
 	cap+=roundi(rank*7.)
 	batch+=roundi(rank*3.)
+	var deadline: float=game.mission.active_deadline()
+	if is_finite(deadline):
+		var elapsed=BALANCE.OUTER_STAGE_SECONDS-(deadline-now)
+		var pressure_scale=.76+.28*smoothstep(12.,30.,elapsed)+.16*smoothstep(36.,51.,elapsed)
+		cap=roundi(cap*pressure_scale)
+		batch=roundi(batch*pressure_scale)
 	if counterattack:
 		cap+=7
 		batch+=4
@@ -226,7 +232,9 @@ func draw_world(game) -> void:
 	var charted=game.active_planet in ["jupiter","saturn"]
 	if charted and game.mission.done<route.points.size():
 		var next_site=charted_dock(game.mission.done)
-		if view.has_point(next_site):STORM_ART.dock_frame(game,next_site,game.mission.done+1,false,game.active_planet=="saturn")
+		if view.has_point(next_site):
+			STORM_ART.dock_frame(game,next_site,false,game.active_planet=="saturn")
+			MODELS.depot(game,next_site,false,game.mission.done+1,"",game.planet_rules.accent,MODELS.Berth.LOCKED,0.)
 	if game.active_planet=="jupiter" and boss_site!=Vector2.INF and game.wave<game.wave_count():
 		var chase=game.mission.storm
 		STORM_ART.draw_course(game,chase,view,game.music.timeline)
@@ -242,9 +250,11 @@ func draw_world(game) -> void:
 		game.draw_colored_polygon(game.polygon(boss_site,4,19.,0.),Color("ffb9ae"))
 	for depot in docks:
 		var at: Vector2=depot.at
-		if bool(depot.used) or not view.has_point(at):continue
+		if not view.has_point(at):continue
 		var close=game.player.distance_to(at)<=DOCK_RADIUS
 		var color=Color("f5d393")
-		if charted:STORM_ART.dock_frame(game,at,int(depot.sector),true,game.active_planet=="saturn")
-		game.draw_arc(at,DOCK_RADIUS,0.,TAU,48,Color(color,.52 if close else .24),1.5,true)
-		MODELS.depot(game,at,close,int(depot.sector),game.binding_name("interact"))
+		if not depot.used:
+			if charted:STORM_ART.dock_frame(game,at,true,game.active_planet=="saturn")
+			game.draw_arc(at,DOCK_RADIUS,0.,TAU,48,Color(color,.52 if close else .24),1.5,true)
+		var state=MODELS.Berth.USED if depot.used else MODELS.Berth.OPEN
+		MODELS.depot(game,at,close,int(depot.sector),game.binding_name("interact"),game.planet_rules.accent,state,0. if game.fx.reduced else game.music.timeline)

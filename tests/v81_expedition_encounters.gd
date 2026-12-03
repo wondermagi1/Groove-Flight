@@ -123,6 +123,7 @@ func check_outer_routes() -> void:
 	m.last_player=m.beacon-axis*65.
 	game.player=m.beacon+axis*65.
 	ticks(.05)
+	finish_outer_minute()
 	check(m.done==1,"Correct crossing opens a calibrated gate and its next sector")
 	start("uranus")
 	game.player=m.resonance_position(game,1)
@@ -136,12 +137,14 @@ func check_outer_routes() -> void:
 	game.player=m.resonance_position(game,1)
 	game.rhythm.hits+=m.resonance_quota()
 	ticks(.05)
+	finish_outer_minute()
 	check(m.done==1,"Second active plate completes the crystal")
 	start("neptune")
 	game.player=m.beacon
-	ticks(11.5)
-	check(m.done==0,"Deep-space scan does not complete before 12 seconds")
+	ticks(m.scan_seconds()-.5)
+	check(not m.objective_secured,"Deep-space scan needs its full capture time")
 	ticks(.6)
+	finish_outer_minute()
 	check(m.done==1 and m.role()=="escort","Scan transitions to the longer convoy")
 
 func capture_mars() -> void:

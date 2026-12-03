@@ -71,21 +71,24 @@ func verify_outer() -> void:
 	m.last_player=m.beacon-axis*50.
 	game.player=m.beacon+axis*50.
 	ticks(.05)
+	finish_outer_minute()
 	check(m.done==1,"The marked gap advances the route")
 	start("uranus")
 	game.player=m.resonance_position(game,0)
 	game.rhythm.hits+=1;ticks(.05)
 	check(m.resonance==1 and m.resonance_hit_at==game.music.timeline,"Valid note lights a segment in the active crystal")
-	game.rhythm.hits+=2;ticks(.05)
+	game.rhythm.hits+=m.resonance_quota()-1;ticks(.05)
 	check(m.resonance_plate==1 and m.resonance==0 and m.resonance_hit_at==-INF,"The second crystal starts empty")
 	start("neptune")
 	game.player=m.beacon
-	ticks(4.1)
+	var checkpoint=m.scan_seconds()/3.+.1
+	ticks(checkpoint)
 	check(m.scan_checkpoint==1 and m.done==0,"The scanner acknowledges partial progress")
 	game.player=m.beacon+Vector2(430.,0.)
 	ticks(3.)
-	check(is_equal_approx(m.capture,4.1),"Leaving the scan holds collected progress")
-	game.player=m.beacon;ticks(8.1)
+	check(is_equal_approx(m.capture,checkpoint),"Leaving the scan holds collected progress")
+	game.player=m.beacon;ticks(m.scan_seconds()-checkpoint+.1)
+	finish_outer_minute()
 	check(m.role()=="escort" and m.done==1,"Scan activates the next convoy")
 	var first: Vector2=m.beacon
 	var goal: Vector2=m.escort_goal(game)
@@ -94,12 +97,13 @@ func verify_outer() -> void:
 	ticks(.30)
 	check(not m.escort_moving and m.beacon==first,"The convoy waits for the player beyond its circle")
 	game.player=m.beacon;ticks(.30)
-	check(m.escort_moving and m.beacon.distance_to(first)>20.,"The convoy resumes after rejoining")
+	check(m.escort_moving and m.beacon.distance_to(first)>5.,"The convoy resumes after rejoining")
 	game.pickups.append({"at":goal,"amount":5,"heal":false,"life":36.})
 	var picked=int(game.picked)
-	for step in range(720):
-		if m.done>1:break
+	for step in range(800):
+		if m.objective_secured:break
 		game.player=m.beacon;ticks(.05)
+	finish_outer_minute()
 	check(m.done==2 and game.expedition.docks.size()==2 and game.picked==picked+5,"The convoy recovers nearby earned drops and opens the next supply")
 
 func save_frame(frame: Image,id: String) -> void:

@@ -42,8 +42,25 @@ func chase_has_full_deployment() -> bool:
 	var chase=game.mission.storm
 	return chase.phase==chase.Phase.DEFENSE and chase.guards.size()==chase.GUARDS[chase.leg]
 
+func finish_outer_minute() -> void:
+	var m=game.mission
+	var deadline: float=m.active_deadline()
+	check(is_finite(deadline),"Stage has an active arrival-based deadline")
+	if not is_finite(deadline):return
+	var stage=int(m.done)
+	var wallet=int(game.dust)
+	elapsed=deadline-.01
+	game.music.timeline=elapsed
+	m.step(game)
+	check(m.done==stage and game.expedition.docks.size()==stage and game.dust==wallet,"No early payout at 59.99 seconds")
+	elapsed=deadline
+	game.music.timeline=elapsed
+	m.step(game)
+	check(m.done==stage+1 and game.expedition.docks.size()==stage+1,"Exactly one supply opens at 60 seconds")
+
 func solve_sector() -> void:
 	var mission=game.mission
+	var initial_stage=int(mission.done)
 	match mission.role():
 		"storm_chase":
 			intercept_storm_guards()
@@ -82,8 +99,8 @@ func solve_sector() -> void:
 				check(mission.beacon==first and not mission.escort_moving,"Convoy waits for escort outside its range")
 				mission.beacon_hp=90.
 			# Venus now has three longer legs. Keep a bounded real movement loop.
-			for i in range(1300 if game.active_planet=="venus" else 760):
-				if mission.done!=prior:break
+			for i in range(1300):
+				if mission.done!=prior or mission.objective_secured:break
 				game.player=mission.beacon;ticks(.05)
 			if game.active_planet=="venus":
 				check(mission.done>prior and is_equal_approx(float(mission.beacon_hp),145.),"Convoy repairs hull after reaching the waypoint")
@@ -130,6 +147,8 @@ func solve_sector() -> void:
 			for plate in range(2 if mission.expedition else 1):
 				game.player=mission.resonance_position(game,plate)
 				game.rhythm.hits+=mission.resonance_quota();ticks(.05)
+	if mission.done==initial_stage and (mission.timed_objective() or mission.role()=="storm_chase"):
+		finish_outer_minute()
 
 func capture(id: String) -> void:
 	if DisplayServer.get_name()=="headless":return

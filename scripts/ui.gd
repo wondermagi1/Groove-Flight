@@ -199,6 +199,10 @@ func update_hud() -> void:
 		wave_label.text="%s · 远征"%PLANETS.planet(game.active_planet).name
 		var total=int(game.mission.spec().goal)
 		timer_label.text="BOSS" if game.wave==game.wave_count() else "%d/%d"%[mini(game.mission.done+1,total),total]
+		var deadline: float=game.mission.active_deadline()
+		if is_finite(deadline):
+			wave_label.text="%s · %d/%d"%[PLANETS.planet(game.active_planet).name,game.mission.done+1,total]
+			timer_label.text="%02d"%maxi(0,ceili(deadline-game.music.timeline))
 		if game.active_planet=="mercury" and game.mission.guard_phase>0:
 			wave_label.text="水星 · 信标 %d/%d"%[game.mission.done+1,total]
 			timer_label.text="回收" if game.mission.guard_phase==2 else "%02d"%ceili(game.BALANCE.BEACON_SECONDS-game.mission.guard_elapsed)
