@@ -150,10 +150,7 @@ func _activate(id: String) -> void:
 func _draw() -> void:
 	if game == null:
 		return
-	var view := get_viewport_rect().size
-	var center := view * Vector2(0.73, 0.53)
 	var accent: Color = FLEET.ship(str(game.selected_ship)).color
-	_draw_turntable(center, minf(view.x * .203, view.y * .31), accent)
 	for shot in shots:
 		var direction: Vector2 = shot.v.normalized()
 		draw_line(shot.at - direction * 35.0, shot.at, Color(accent, 0.16), 8.0, true)
@@ -167,29 +164,3 @@ func _draw() -> void:
 	if not impact_id.is_empty() and targets.has(impact_id) and is_instance_valid(targets[impact_id]):
 		var rect: Rect2 = targets[impact_id].get_global_rect()
 		draw_line(Vector2(rect.position.x, rect.end.y), rect.end, Color(accent, maxf(0.0, 1.0 - impact_time * 4.0)), 3.0, true)
-
-func _draw_turntable(center: Vector2, radius: float, accent: Color) -> void:
-	var silver := Color("adc9e1")
-	var copper := Color("efb889")
-	var motion := 0.0 if game.settings.get("reduced_fx",false) else phase * .055
-	draw_set_transform(center, -.23, Vector2(1.,.73))
-	draw_circle(Vector2.ZERO,radius,Color("131b30"),true,-1.,true)
-	# Annular bands share angular highlights like grooves cut into one disc.
-	var metal := PackedColorArray([Color("26374c"),Color("7592aa"),Color("344257"),Color("172136"),Color("212b42"),Color("9e8196"),Color("383549"),Color("131d30")])
-	for sector in range(64):
-		var fraction := float(sector) / 8.
-		var next_fraction := float(sector+1) / 8.
-		var left := metal[int(fraction)%8].lerp(metal[(int(fraction)+1)%8],fmod(fraction,1.))
-		var right := metal[int(next_fraction)%8].lerp(metal[(int(next_fraction)+1)%8],fmod(next_fraction,1.))
-		var a := Vector2.from_angle(TAU*sector/64.)
-		var b := Vector2.from_angle(TAU*(sector+1)/64.)
-		draw_polygon(PackedVector2Array([a*radius,b*radius,b*radius*.37,a*radius*.37]),PackedColorArray([left,right,right.darkened(.49),left.darkened(.49)]))
-	for groove in range(19):
-		var r := radius * (.39 + groove * .032)
-		draw_arc(Vector2.ZERO,r,0.,TAU,144,Color("111929",.63 if groove%4==0 else .33),2. if groove%4==0 else 1.,true)
-	draw_arc(Vector2.ZERO,radius,0.,TAU,144,Color(silver,.63),1.4,true)
-	draw_arc(Vector2.ZERO,radius*.37,0.,TAU,90,Color(copper,.77),2.,true)
-	for bar in range(8):
-		var angle := TAU*bar/8.+motion
-		draw_arc(Vector2.ZERO,radius*1.04,angle,angle+.10,8,Color(copper,.8),2.,true)
-	draw_set_transform(Vector2.ZERO)
