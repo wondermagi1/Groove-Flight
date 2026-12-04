@@ -123,8 +123,8 @@ class Blueprint extends Control:
 		queue_redraw()
 	func _draw() -> void:
 		if cells.is_empty():return
-		for x in range(10,int(size.x)-4,25):
-			for y in range(8,int(size.y)-4,25):draw_circle(Vector2(x,y),.8,Color(ink,.15))
+		for x in range(12,int(size.x)-4,48):
+			for y in range(10,int(size.y)-4,48):draw_circle(Vector2(x,y),1.,Color(ink,.17))
 		if show_ship:
 			var bay=Vector2(size.x*.87,size.y*.79)
 			var radius=clampf(size.y*.09,17.,34.)
@@ -140,9 +140,18 @@ class Blueprint extends Control:
 			var b=Vector2(child.position.x,child.get_center().y)
 			var half=lerpf(a.x,b.x,lerpf(.24,.76,a.y/maxf(1.,size.y)))
 			var inspecting=ids[i] in inspection_path
-			var wire=Color(ink,1. if inspecting else (.85 if ids[i] in learned else (.50 if ids[parent_index] in learned else .23)))
-			draw_polyline(PackedVector2Array([a,Vector2(half,a.y),Vector2(half,b.y),b]),wire,2.,true)
-			draw_circle(b,3.,wire)
+			var learned_edge=ids[i] in learned
+			var wire=Color(ink.lerp(Color.WHITE,.32) if inspecting else ink,1. if inspecting else (.85 if learned_edge else (.56 if ids[parent_index] in learned else .33)))
+			var bend=minf(6.,minf(absf(b.y-a.y)*.5,minf(half-a.x,b.x-half)))
+			var direction=signf(b.y-a.y)
+			var path=PackedVector2Array([a,Vector2(half-bend,a.y),Vector2(half,a.y+bend*direction),Vector2(half,b.y-bend*direction),Vector2(half+bend,b.y),b]) if bend>0. else PackedVector2Array([a,b])
+			if inspecting or learned_edge:
+				draw_polyline(path,wire,2.8 if inspecting else 2.,true)
+			else:
+				for part in range(1,path.size()):
+					if path[part-1].distance_to(path[part])>1.:
+						draw_dashed_line(path[part-1],path[part],wire,1.4,5.,true,true)
+			draw_circle(b,3.5,wire)
 
 func heading(value: String,points: int,tint: Color=UI.TEXT) -> Label:
 	var node=Label.new()

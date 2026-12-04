@@ -41,6 +41,18 @@ void fragment(){
  float star_seed=hash(star_id+1.7);
  float star=exp(-dot(star_local,star_local)*850.)*step(.88,star_seed);
  col+=mix(vec3(.42,.62,.93),vec3(1.,.85,.97),star_seed)*star*(.55+band*.50);
+ if(quality_level>0){
+  // Nearby stars drift over the fine dust field. The galactic belt determines density.
+  vec2 field=(p+world_position*.000006)*29.;
+  vec2 cell=floor(field);
+  float seed=hash(cell+11.3);
+  vec2 offset=fract(field)-(.20+.60*vec2(hash(cell+8.9),hash(cell-2.7)));
+  float footprint=max(fwidth(field.x),.008);
+  float disc=1.-smoothstep(.014,.018+footprint,length(offset));
+  float bloom=exp(-dot(offset,offset)*175.);
+  vec3 starlight=mix(vec3(.56,.70,.97),vec3(.95,.80,.64),seed);
+  col+=starlight*(disc*.58+bloom*.13)*step(.984-band*.12,seed);
+ }
  col+=(hash(FRAGCOORD.xy)-.5)*.003; // static sublevel dither avoids dark-sky banding
  // Quiet circuit plane; narrow high-contrast game projectiles remain foreground.
  vec2 grid=(p+world_position*.000006)*12.;
@@ -125,7 +137,10 @@ void fragment(){
    }
   }
   float band=stroke(n.y+.15,.028,aa*4.);plate+=accent*band*.12;
-  float rim=pow(1.-n.z,4.);plate+=accent*rim*.31;
+ float rim=pow(1.-n.z,4.);
+ // Thin sunlit crescent. The dark limb keeps the planet's silhouette in space.
+ float sunward=smoothstep(-.38,.89,dot(n.xy,vec2(-.84,.54)));
+ plate+=mix(accent,vec3(.88,.87,1.),sunward*.44)*rim*(.16+.58*sunward);
   col=mix(col,plate,body);
  }
  // Printed orbital rings with deliberate gaps and a very restrained halo.
@@ -141,7 +156,8 @@ void fragment(){
  }
  if(quality_level>0){
   float halo=exp(-abs(d-radius)*170.)*(1.-body);
-  col+=accent*halo*.12;
+  float sunward=smoothstep(-.38,.89,dot(q/max(d,.0001),vec2(-.84,.54)));
+  col+=mix(accent,vec3(.83,.84,1.),sunward*.27)*halo*(.07+.22*sunward);
   float rimline=stroke(d-radius*1.055,.0007,aa)*step(.24,fract(atan(q.y,q.x)*3.+.4));
   col+=accent*rimline*.16;
  }

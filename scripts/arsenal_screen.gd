@@ -110,6 +110,17 @@ class ModuleCard:
 			ART.draw_icon(self, art_rect, item_id)
 			draw_rect(Rect2(1, size.y - 21, size.x - 2, 20), Color(0.025, 0.04, 0.06, 0.8))
 		else:
+			# Reserve the left edge for quality. The illustration sits in its own lit bay.
+			var bay_height := maxf(34.,size.y-79.)
+			var bay := Rect2(size.x*.42,3.,size.x*.56,bay_height)
+			var tint := Color(row.color)
+			if sold: tint=tint.lerp(UI.MUTED,.75)
+			var edge := size.x-2.
+			draw_polygon(PackedVector2Array([Vector2(size.x*.40,2.),Vector2(edge,2.),Vector2(edge,bay_height),Vector2(size.x*.26,bay_height)]),PackedColorArray([Color(tint,.035),Color(tint,.19),Color(tint,.07),Color(tint,.005)]))
+			var r := minf(bay.size.y*.43,bay.size.x*.40)
+			draw_arc(bay.get_center(),r,-1.36,.79,28,Color(tint,.42),1.,true)
+			draw_arc(bay.get_center(),r,1.78,3.02,18,Color(tint,.23),1.,true)
+			art_rect=bay.grow(3.)
 			ART.draw_item(self, art_rect, item_id, item_level, 0.35 if selected else 0.0)
 		var card_font: Font = get_theme_font("font")
 		var name_size: int = 15 if small else 21
@@ -128,7 +139,8 @@ class ModuleCard:
 				if bool(growth.capped): formula+=" · 上限"
 				draw_string(card_font,Vector2(11.0,size.y-38.0),formula,HORIZONTAL_ALIGNMENT_LEFT,size.x-22.0,13,Color(accent,.95))
 
-			draw_string(card_font, Vector2(11.0, size.y - 10.0), "已售出" if sold else "✦ %d  ·  购买" % price, HORIZONTAL_ALIGNMENT_LEFT, size.x - 22.0, 18, Color("6c7d96") if sold else accent)
+			draw_line(Vector2(11.,size.y-31.),Vector2(size.x-11.,size.y-31.),Color(accent,.23),1.)
+			draw_string(card_font, Vector2(11.0, size.y - 10.0), "已售出" if sold else "✦ %d  ·  购买" % price, HORIZONTAL_ALIGNMENT_LEFT, size.x - 22.0, 18, UI.QUIET if sold else accent)
 		if selected:
 			draw_line(Vector2(10.0, 1.0), Vector2(size.x - 10.0, 1.0), accent, 2.0, true)
 
@@ -177,6 +189,11 @@ func _ready() -> void:
 	font=UI.font()
 	theme=UI.theme(20)
 	resized.connect(_queue_rebuild)
+	if mode=="shop":
+		for offer in game.shop_offers:
+			if not offer.sold:
+				preview_kind=str(offer.id)
+				break
 	refresh()
 
 func editable() -> bool:
@@ -637,9 +654,12 @@ func _build_shop(rect: Rect2) -> void:
 			var callback=game.choose_boon.bind(index) if game.has_method("choose_boon") else func(): pass
 			var button=_button(str(boon.get("title",boon.get("name","强化")))+"\n"+str(boon.get("detail","")),callback,Color("e7c88d"),92.)
 			button.name="WaveBoon_%d"%index
+			button.clip_text=true
+			button.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+			button.add_theme_font_size_override("font_size",14)
 			button.position=Vector2(index*(boon_width+gap),28.)
 			button.size=Vector2(boon_width,104.)
-			button.add_theme_font_size_override("font_size",14)
+			button.tooltip_text=button.text
 			button.disabled=bool(already_chosen) or not game.has_method("choose_boon")
 			area.add_child(button)
 	for index in range(game.shop_offers.size()):
@@ -766,7 +786,7 @@ func _update_detail() -> void:
 	detail_content.add_child(illustration)
 	var module: Dictionary = game.loadout.find(preview_uid)
 	if str(row.category) == "weapon":
-		var head: int = game.loadout.equipped_head(preview_uid)
+		var head: int = game.loadout.equipped_head(preview_uid) if not module.is_empty() else -1
 		var serial: int = maxi(0, floori(float(game.music.timeline) / game.LOADOUT.SEQUENCE_LOOP_SECONDS)) * 8 + maxi(0, head) % 8
 		var actual: Dictionary = game.loadout.item_stats(preview_uid, serial) if not module.is_empty() else row
 		if module.is_empty() and bool(row.get("linear_projectiles",false)):

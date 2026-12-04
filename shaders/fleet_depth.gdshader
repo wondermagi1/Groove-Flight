@@ -24,6 +24,10 @@ void vertex(){
   vec3 surface=COLOR.rgb;
   if(UV.y>7.5){
    surface=mix(surface,vec3(1.,.72,.29),INSTANCE_CUSTOM.y*.82);
+  }else if(UV.y==5. && UV.x>=1.){
+   // Broad grazing reflection follows heading without adding geometry to the batch.
+   float bevel=smoothstep(.20,1.05,dot(p,vec2(-.67,-.74)));
+   surface=mix(surface,vec3(.79,.85,.98),bevel*.22);
   }
   lit_color=vec4(surface*shade,COLOR.a);
  }

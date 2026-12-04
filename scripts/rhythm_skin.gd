@@ -39,7 +39,10 @@ static func head(canvas: CanvasItem,rect: Rect2,color: Color,clip: Rect2,reduced
 			if glow.has_area():canvas.draw_colored_polygon(cut(glow,3.),Color(color,.05 if spread==4. else .12))
 	canvas.draw_colored_polygon(cut(rect,3.),color.darkened(.56))
 	var inset=rect.grow_individual(-1.,-1.,-1.,-2.)
-	if inset.has_area():canvas.draw_colored_polygon(cut(inset,2.),color.lerp(WHITE,.54 if held or accent else .32))
+	if inset.has_area():
+		var crown := color.lerp(WHITE,.66 if held or accent else .44)
+		var lip := color.darkened(.14)
+		canvas.draw_polygon(cut(inset,2.),PackedColorArray([crown,crown,crown,lip,lip,lip,lip,crown]))
 	if rect.size.y>=8.:
 		var center=rect.get_center()
 		canvas.draw_line(rect.position+Vector2(5,2),Vector2(rect.end.x-5,rect.position.y+2),WHITE,1.)
@@ -122,7 +125,7 @@ static func receptor(canvas: CanvasItem,rect: Rect2,pressed: bool,hold_progress:
 	var sustaining=hold_progress>=0.
 	var color=HOLD if sustaining else ink
 	canvas.draw_colored_polygon(cut(rect,4.),Color("191f32") if pressed or sustaining else Color("10141c"))
-	gradient(canvas,rect.grow(-2.),Color(color,.21 if pressed or sustaining else .06),Color(INK,.3))
+	gradient(canvas,rect.grow(-2.),Color(color,.48 if pressed or sustaining else .08),Color(INK,.3))
 	outline(canvas,rect,Color(color,.85) if pressed or sustaining else Color(EDGE,.65),4.)
 	var cap=rect.position+Vector2(10,3)
 	canvas.draw_line(cap,cap+Vector2(rect.size.x-20.,0),Color(color,.92 if pressed or sustaining else .49),1.)
@@ -130,8 +133,11 @@ static func receptor(canvas: CanvasItem,rect: Rect2,pressed: bool,hold_progress:
 		var lug=Vector2(rect.get_center().x+side*(rect.size.x*.5-7.),rect.get_center().y)
 		canvas.draw_polyline(PackedVector2Array([lug+Vector2(0.,-4.),lug+Vector2(-side*2.,0.),lug+Vector2(0.,4.)]),Color(color,.47),1.,true)
 	var a=Vector2(rect.position.x+7,rect.end.y-4);var b=Vector2(rect.end.x-7,rect.end.y-4)
-	canvas.draw_line(a,b,Color(color,.21),2.)
-	if sustaining:canvas.draw_line(a,a.lerp(b,hold_progress),color,2.)
+	canvas.draw_line(a,b,Color(color,.72 if pressed else .21),2.)
+	if sustaining and hold_progress>0.:
+		var marker := a.lerp(b,hold_progress)
+		canvas.draw_line(a,marker,color,2.)
+		diamond(canvas,marker,2.5,WHITE)
 
 static func timing_rail(canvas: CanvasItem,center: Vector2,lane: float,accent: float,approach: float=0.,reduced: bool=false) -> void:
 	var span=lane*.5-6.

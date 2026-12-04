@@ -99,14 +99,9 @@ func title_screen() -> void:
 	content.add_child(label("节拍飞行",25 if compact else 32,UI.MUTED))
 	var spacer=Control.new(); spacer.custom_minimum_size.y=15 if compact else 27; content.add_child(spacer)
 	var entries=[
-		["hub","进入霓光港","01",Color("71e8dc")],
-		["solar","星球航图","02",Color("83cafa")],
-		["endless","无尽演奏","03",Color("e3a5ec")],
-		["hangar","机库与驾驶员","04",Color("b1b9fa")],
-		["talents","舰装天赋   ·   %d 点可用"%(game.talent_points()-game.talent_selection.size()),"05",UI.GOLD],
-		["codex","武器图鉴","06",Color("8edfda")],
-		["settings","设置","07",Color("8fa9c1")],
-		["quit","退出","08",Color("71839a")]]
+		["hub","进入霓光港"],["solar","星球航图"],["endless","无尽演奏"],
+		["hangar","机库与驾驶员"],["talents","舰装天赋   ·   %d 点可用"%(game.talent_points()-game.talent_selection.size())],
+		["codex","武器图鉴"],["settings","设置"],["quit","退出"]]
 	for entry in entries:
 		var id: String=entry[0]
 		var row=Button.new(); row.name="TitleEntry"+id.capitalize(); row.text=entry[1]
@@ -115,13 +110,16 @@ func title_screen() -> void:
 		row.add_theme_font_size_override("font_size",21 if compact else 24)
 		for state_name in ["normal","hover","pressed"]:
 			var style=StyleBoxFlat.new(); style.bg_color=Color(UI.TEXT,.065 if state_name=="hover" else (.10 if state_name=="pressed" else .008))
-			style.content_margin_left=48; style.content_margin_right=16; style.content_margin_top=8; style.content_margin_bottom=8
+			style.content_margin_left=16; style.content_margin_right=16; style.content_margin_top=8; style.content_margin_bottom=8
 			style.border_width_bottom=1; style.border_color=Color(UI.GOLD,.57) if state_name=="hover" else Color(UI.LINE,.6)
 			row.add_theme_stylebox_override(state_name,style)
 		row.add_theme_color_override("font_color",UI.TEXT); row.add_theme_color_override("font_hover_color",Color.WHITE)
-		var index=label(entry[2],13,UI.QUIET); index.position=Vector2(7,19 if compact else 24); row.add_child(index)
-		var arrow=label("↗",22,UI.MUTED); arrow.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-		arrow.offset_left=-31; arrow.offset_top=13 if compact else 19; arrow.offset_right=-12; row.add_child(arrow)
+		if id=="hub":
+			UI.primary_button(row,Color("edba91"),8)
+			var arrow=label("→",22,UI.INK)
+			arrow.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+			arrow.offset_left=-39; arrow.offset_right=-10; arrow.offset_top=-16; arrow.offset_bottom=16
+			row.add_child(arrow)
 		row.pressed.connect(title_flight.shoot_target.bind(id)); content.add_child(row); title_flight.register_target(id,row)
 	var footer=label("WASD · ENTER 出发",15 if compact else 18,UI.QUIET)
 	footer.position=Vector2(view.x*.10,view.y-62); root_control.add_child(footer)

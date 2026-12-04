@@ -219,6 +219,11 @@ func _refresh_selection() -> void:
 	_detail(str(objective.hint),17,UI.MUTED)
 	_detail("主题曲  /  "+str(row.song),17,UI.MUTED)
 	_detail("%d 个目标  ·  旗舰交战"%int(objective.goal),21,Color("e2edf9"))
+	var route := Control.new()
+	route.custom_minimum_size.y=14.
+	route.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	detail_content.add_child(route)
+	route.draw.connect(_draw_route.bind(route,int(objective.goal),Color(row.color)))
 	var expand=Button.new();expand.name="RouteParameters";expand.text="航线参数";UI.button(expand,UI.MUTED,6);detail_content.add_child(expand)
 	var extent: Vector2=EXPEDITION.ROUTES[id].size
 	var numbers=_detail("航区 %d × %d\n敌机耐久 ×%.2f\n敌弹速度 ×%.2f\n接触 / 弹幕伤害 %.1f\n最终旗舰耐久 %s"%[extent.x,extent.y,combat.hp_scale,combat.bullet_speed,combat.damage,_number(float(combat.boss_hp))],18)
@@ -244,6 +249,7 @@ func _refresh_selection() -> void:
 		_detail("棱镜灾变突破 %d 次 · 最高 %d" % [int(record.get("hard_clears",0)),int(record.get("hard_best_score",0))],16,Color("ffab92"))
 	summary_label.text=FLEET.ship(str(game.selected_ship)).name+" / "+FLEET.pilot(str(game.selected_pilot)).name
 	launch_button.text=("高压 · %s · 出击 →" if difficulty>0 else "%s · 出击 →")%str(row.name)
+	UI.primary_button(launch_button,row.color,10)
 	for key in planet_buttons:
 		var selected=key==id; var accent: Color=DATA.planet(key).color
 		planet_buttons[key].add_theme_stylebox_override("normal",_box(Color(accent,.15) if selected else Color("0b1320"),Color(accent,.85 if selected else .20),9))
@@ -251,6 +257,16 @@ func _refresh_selection() -> void:
 		planet_buttons[key].text="%02d  %s%s\n威胁 %d"%[int(DATA.planet(key).index)+1,DATA.planet(key).name," ✓" if completed else "",int(DATA.planet(key).threat)]
 		var material: StandardMaterial3D=orbit_materials[key]; material.albedo_color=Color(accent,.85) if selected else Color("21314a")
 		material.emission=accent*.50 if selected else Color("21314a")
+
+func _draw_route(route: Control, stops: int, ink: Color) -> void:
+	var origin := Vector2(7,7)
+	var end := Vector2(route.size.x-7.,7.)
+	route.draw_line(origin,end,Color(ink,.47),1.5,true)
+	for stop in range(stops):
+		var p := origin.lerp(end,float(stop)/maxi(stops,1))
+		route.draw_circle(p,4.,UI.PANEL)
+		route.draw_circle(p,4.,ink,false,1.5,true)
+	route.draw_colored_polygon(PackedVector2Array([end+Vector2.UP*6.,end+Vector2.RIGHT*6.,end+Vector2.DOWN*6.,end+Vector2.LEFT*6.]),UI.GOLD)
 
 func choose_planet(id: String) -> void:
 	if not planet_nodes.has(id) or game==null: return

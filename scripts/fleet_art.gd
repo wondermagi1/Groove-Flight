@@ -107,7 +107,8 @@ static func _canopy(canvas: CanvasItem,center: Vector2,scale: Vector2,accent: Co
 	canvas.draw_polygon(glass,PackedColorArray([Color("8196e2",opacity),Color("41628f",opacity),Color(GLASS,opacity),Color("142337",opacity),Color("292744",opacity),Color("49466f",opacity)]))
 	canvas.draw_line(center+Vector2(-.27,-.29)*scale,center+Vector2(.22,-.12)*scale,Color("84dcff",opacity*.52),.038,true)
 	canvas.draw_line(center+Vector2(-.20,-.37)*scale,center+Vector2(.20,-.20)*scale,Color(Color.WHITE,opacity*.48),.018,true)
-	canvas.draw_line(center+Vector2(.12,-.30)*scale,center+Vector2(-.27,.30)*scale,Color(accent,opacity*.34),.022,true)
+	var reflection=PackedVector2Array([center+Vector2(-.26,-.38)*scale,center+Vector2(.02,-.35)*scale,center+Vector2(-.18,.28)*scale,center+Vector2(-.33,.17)*scale])
+	canvas.draw_polygon(reflection,PackedColorArray([Color("ecf5ff",opacity*.72),Color(accent,opacity*.55),Color(accent,0.),Color(accent,opacity*.07)]))
 	canvas.draw_circle(center+Vector2(.05,-.17)*scale,.055*scale.y,Color(Color.WHITE,opacity*.72))
 
 static func _hardpoint(canvas: CanvasItem,at: Vector2,length: float,accent: Color,opacity: float) -> void:

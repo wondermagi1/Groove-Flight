@@ -1,9 +1,9 @@
 extends RefCounted
 ## Minimal cyberpunk chrome. Bright attribute/quality colours remain semantic.
 const INK=Color("090810")
-const PANEL=Color("13101e")
-const LIFT=Color("252035")
-const LINE=Color("41374f")
+const PANEL=Color("151b28")
+const LIFT=Color("293244")
+const LINE=Color("46546b")
 const TEXT=Color("f3f1fa")
 const MUTED=Color("b0a9c0")
 const QUIET=Color("827b94")
@@ -30,10 +30,10 @@ static func typography(node: Control,points: int,role: String="") -> void:
 	var selected=role if not role.is_empty() else ("title" if points>=24 else "body")
 	node.add_theme_font_override("font",role_font(selected))
 static func neutral(color: Color) -> Color:
-	# Keep large surfaces near-black; violet is structural, never a cyan wash.
+	# Cool graphite underlays retain some of the material's local colour.
 	if color.v>.36 or color.a==0.:return color
 	var value=color.r*.2126+color.g*.7152+color.b*.0722
-	return Color(value*.88,value*.76,value,color.a)
+	return color.lerp(Color(value*.86,value*.98,value*1.20,color.a),.55)
 static func surface(color: Color=PANEL,border: Color=LINE,radius: int=8,padding: int=12) -> StyleBoxFlat:
 	var style=StyleBoxFlat.new();style.bg_color=neutral(color);style.border_color=neutral(border)
 	style.set_border_width_all(1);style.set_corner_radius_all(mini(radius,3))
@@ -47,6 +47,15 @@ static func button(node: Button,accent: Color=ACCENT,padding: int=12) -> void:
 	node.add_theme_stylebox_override("focus",surface(Color.TRANSPARENT,Color(TEXT,.6),7,0))
 	node.add_theme_color_override("font_color",TEXT);node.add_theme_color_override("font_hover_color",Color.WHITE)
 	node.add_theme_color_override("font_pressed_color",TEXT);node.add_theme_color_override("font_disabled_color",QUIET)
+static func primary_button(node: Button, accent: Color, padding: int) -> void:
+	var normal := accent.lerp(Color("f1e7d9"),.59)
+	for state in ["normal","hover","pressed"]:
+		var face := normal.lightened(.14) if state=="hover" else normal
+		if state=="pressed": face=normal.darkened(.12)
+		node.add_theme_stylebox_override(state,surface(face,face,3,padding))
+	for role in ["font_color","font_hover_color","font_pressed_color","font_hover_pressed_color"]:
+		node.add_theme_color_override(role,INK)
+
 static func _knob(color: Color) -> ImageTexture:
 	var bitmap=Image.create(18,18,false,Image.FORMAT_RGBA8);bitmap.fill(Color.TRANSPARENT)
 	for y in range(18):
