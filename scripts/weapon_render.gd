@@ -201,9 +201,8 @@ func update_projectiles(bullets: Array,bounds: Rect2,reduced: bool=false) -> voi
 			for n in range(1,points.size(),stride):
 				var end=mini(n+stride-1,points.size()-1)
 				var progress=float(end)/points.size()
-				var alpha=float(row.get("trail_alpha",.8))*smoothstep(0.,1.,progress)*progress*(.64 if dense else 1.)*life_scale
-				var tint=Color(bullet.color).lerp(Color("afc3ef"),.22*(1.-progress))
-				ribbons.add(style,points[n-1],points[end],Color(tint,alpha),float(row.get("width",3.))*maxf(.12,life_scale)*lerpf(.16,1.,progress*progress))
+				var alpha=float(row.get("trail_alpha",.8))*progress*progress*(.7 if dense else 1.)*life_scale
+				ribbons.add(style,points[n-1],points[end],Color(bullet.color,alpha),float(row.get("width",3.))*maxf(.12,life_scale)*(.16+.84*progress))
 			if not points.is_empty(): ribbons.add(style,points[-1],bullet.at,Color(bullet.color,float(row.get("trail_alpha",.8))*life_scale),float(row.get("width",3.))*maxf(.12,life_scale))
 		elif not reduced:
 			tail=minf(tail,velocity.length()*age) if DATA.NEW_INSTRUMENTS.has(str(bullet.kind)) else tail
