@@ -2,6 +2,7 @@ extends Node2D
 ## Two shared instanced passes per family: lit solid hull and restrained emission.
 ## All data here is visual. No collision, aiming, lifetime or damage is changed.
 const DATA=preload("res://scripts/arsenal_catalog.gd")
+const V70=preload("res://scripts/v70_weapon_materials.gd")
 const BODY=preload("res://shaders/weapon_body.gdshader")
 const GLOW=preload("res://shaders/weapon_glow.gdshader")
 const TRAIL=preload("res://shaders/weapon_trail.gdshader")
@@ -13,9 +14,11 @@ const TRAILS=[90.,85.,240.,160.,90.,190.,420.,170.,80.,60.,130.,110.]
 var bodies: Array[MultiMeshInstance2D]=[]
 var glows: Array[MultiMeshInstance2D]=[]
 var ribbons: TrailLayer
+var v70_ribbons: TrailLayer
 var wave_batch: WaveLayer
 var definitions: Dictionary={}
 var counts: Array[int]=[]
+var layer_styles: Array[int]=[]
 var active_count=0
 var culled_count=0
 var hazards: HostileLayer
@@ -58,12 +61,13 @@ class HostileLayer:
 class TrailLayer:
 	extends MultiMeshInstance2D
 	var active_count: int=0
+	var legacy: bool=false
 	func _ready() -> void:
 		var quad=QuadMesh.new(); quad.size=Vector2.ONE
 		var mesh=MultiMesh.new(); mesh.transform_format=MultiMesh.TRANSFORM_2D; mesh.use_colors=true
 		mesh.mesh=quad; mesh.instance_count=4096; mesh.visible_instance_count=0
 		multimesh=mesh
-		var mat=ShaderMaterial.new(); mat.shader=TRAIL; material=mat
+		var mat=ShaderMaterial.new(); mat.shader=V70.TRAIL if legacy else TRAIL; material=mat
 	func begin() -> void:
 		active_count=0
 	func add(style: int,from: Vector2,to: Vector2,color: Color,profile_width: float=0.) -> void:
@@ -72,7 +76,8 @@ class TrailLayer:
 		if length<.1: return
 		var width=4.2+(2.2 if style in [2,6] else 0.)+(1.2 if style in [3,4,7] else 0.)
 		if profile_width>0.: width=profile_width
-		var pose=Transform2D(axis.angle(),(from+to)*.5).scaled_local(Vector2(length+minf(width*.42,1.3),width))
+		var overlap=0. if legacy else minf(width*.42,1.3)
+		var pose=Transform2D(axis.angle(),(from+to)*.5).scaled_local(Vector2(length+overlap,width))
 		multimesh.set_instance_transform_2d(active_count,pose)
 		multimesh.set_instance_color(active_count,color)
 		active_count+=1
@@ -149,13 +154,27 @@ func _ready() -> void:
 		for key in ["size","tail","width","style","trail_alpha"]:
 			if visual.has(key): definitions[row.id][key]=visual[key]
 		if visual.has("variant"): definitions[row.id].variant_index=float(visual.variant)
-	for style in range(DATA.FAMILIES.size()):
-		counts.append(0)
 	ribbons=TrailLayer.new(); ribbons.z_index=0; add_child(ribbons)
+	v70_ribbons=TrailLayer.new(); v70_ribbons.legacy=true; v70_ribbons.z_index=0; add_child(v70_ribbons)
 	for style in range(DATA.FAMILIES.size()):
-		glows.append(_layer(quad,GLOW,style,0)); bodies.append(_layer(quad,BODY,style,1))
+		_add_batch(quad,style,false)
+	var legacy_batches: Dictionary={}
+	for id in V70.IDS:
+		var row: Dictionary=definitions[id]
+		var style=int(row.style)
+		if not legacy_batches.has(style):
+			legacy_batches[style]=bodies.size()
+			_add_batch(quad,style,true)
+		row.batch=legacy_batches[style]
 	wave_batch=WaveLayer.new();wave_batch.z_index=1;add_child(wave_batch)
 	hazards=HostileLayer.new(); hazards.z_index=4; add_child(hazards)
+
+func _add_batch(quad: QuadMesh,style: int,legacy: bool) -> void:
+	counts.append(0)
+	layer_styles.append(style)
+	glows.append(_layer(quad,V70.GLOW if legacy else GLOW,style,0))
+	bodies.append(_layer(quad,V70.BODY if legacy else BODY,style,1))
+
 func _layer(quad: QuadMesh,shader: Shader,style: int,order: int) -> MultiMeshInstance2D:
 	var mesh=MultiMesh.new(); mesh.transform_format=MultiMesh.TRANSFORM_2D; mesh.use_colors=true; mesh.use_custom_data=true
 	mesh.mesh=quad; mesh.instance_count=CAPACITY; mesh.visible_instance_count=0
@@ -167,6 +186,7 @@ func update_projectiles(bullets: Array,bounds: Rect2,reduced: bool=false) -> voi
 	active_count=0; culled_count=0
 	counts.fill(0)
 	ribbons.begin()
+	v70_ribbons.begin()
 	wave_batch.begin()
 	var visible_waves: Array=[]
 	var wave_bounds=bounds.grow(340.)
@@ -183,7 +203,8 @@ func update_projectiles(bullets: Array,bounds: Rect2,reduced: bool=false) -> voi
 			continue
 		if float(bullet.life)<=0. or not bounds.has_point(bullet.at): culled_count+=1; continue
 		var row: Dictionary=definitions.get(str(bullet.kind),definitions.pulse)
-		var style=int(row.style); var index=counts[style]
+		var style=int(row.style); var batch=int(row.get("batch",style)); var index=counts[batch]
+		var trail_layer=v70_ribbons if row.has("batch") else ribbons
 		if index>=CAPACITY: continue
 		var velocity: Vector2=bullet.get("visual_velocity",bullet.v); var age=float(bullet.get("age",0.))
 		var angle=velocity.angle() if velocity.length_squared()>.01 else float(bullet.get("orbit_angle",0.))
@@ -202,29 +223,31 @@ func update_projectiles(bullets: Array,bounds: Rect2,reduced: bool=false) -> voi
 				var end=mini(n+stride-1,points.size()-1)
 				var progress=float(end)/points.size()
 				var alpha=float(row.get("trail_alpha",.8))*progress*progress*(.7 if dense else 1.)*life_scale
-				ribbons.add(style,points[n-1],points[end],Color(bullet.color,alpha),float(row.get("width",3.))*maxf(.12,life_scale)*(.16+.84*progress))
-			if not points.is_empty(): ribbons.add(style,points[-1],bullet.at,Color(bullet.color,float(row.get("trail_alpha",.8))*life_scale),float(row.get("width",3.))*maxf(.12,life_scale))
+				trail_layer.add(style,points[n-1],points[end],Color(bullet.color,alpha),float(row.get("width",3.))*maxf(.12,life_scale)*(.16+.84*progress))
+			if not points.is_empty(): trail_layer.add(style,points[-1],bullet.at,Color(bullet.color,float(row.get("trail_alpha",.8))*life_scale),float(row.get("width",3.))*maxf(.12,life_scale))
 		elif not reduced:
 			tail=minf(tail,velocity.length()*age) if DATA.NEW_INSTRUMENTS.has(str(bullet.kind)) else tail
-			ribbons.add(style,bullet.at-direction*tail,bullet.at,Color(bullet.color,.62 if dense else .9),float(row.get("width",0.)))
+			trail_layer.add(style,bullet.at-direction*tail,bullet.at,Color(bullet.color,.62 if dense else .9),float(row.get("width",0.)))
 		var size_value: Vector2=Vector2(row.get("size",SIZES[style]*float(row.scale)))*life_scale
 		var pose=Transform2D(angle,bullet.at).scaled_local(size_value)
 		var visible_life=1. if bool(bullet.get("range_tracked",false)) and not bool(bullet.get("retiring",false)) else minf(1.,float(bullet.life))
 		var custom=Color(fposmod(age,100.),float(row.variant),visible_life,float(row.variant_index))
-		bodies[style].multimesh.set_instance_transform_2d(index,pose)
-		bodies[style].multimesh.set_instance_color(index,draw_color)
-		bodies[style].multimesh.set_instance_custom_data(index,custom)
-		glows[style].multimesh.set_instance_transform_2d(index,pose.scaled_local(Vector2(2.5,2.6)))
-		glows[style].multimesh.set_instance_color(index,draw_color)
-		glows[style].multimesh.set_instance_custom_data(index,custom)
-		counts[style]+=1; active_count+=1
-	for style in range(bodies.size()):
-		bodies[style].multimesh.visible_instance_count=counts[style]
-		glows[style].multimesh.visible_instance_count=counts[style]
-		glows[style].visible=not reduced
-		glows[style].material.set_shader_parameter("intensity",(.23 if dense else .40) if style==1 else (.19 if dense else .34))
+		bodies[batch].multimesh.set_instance_transform_2d(index,pose)
+		bodies[batch].multimesh.set_instance_color(index,draw_color)
+		bodies[batch].multimesh.set_instance_custom_data(index,custom)
+		glows[batch].multimesh.set_instance_transform_2d(index,pose.scaled_local(Vector2(2.5,2.6)))
+		glows[batch].multimesh.set_instance_color(index,draw_color)
+		glows[batch].multimesh.set_instance_custom_data(index,custom)
+		counts[batch]+=1; active_count+=1
+	for batch in range(bodies.size()):
+		bodies[batch].multimesh.visible_instance_count=counts[batch]
+		glows[batch].multimesh.visible_instance_count=counts[batch]
+		glows[batch].visible=not reduced
+		glows[batch].material.set_shader_parameter("intensity",(.23 if dense else .40) if layer_styles[batch]==1 else (.19 if dense else .34))
 	ribbons.visible=not reduced
 	ribbons.finish()
+	v70_ribbons.visible=not reduced
+	v70_ribbons.finish()
 	if not reduced:
 		for bullet in visible_waves:wave_batch.add_echoes(bullet,visible_waves.size()>100)
 	wave_batch.finish()

@@ -26,7 +26,7 @@ const PROFILES={
 	"recorded_heavy":{"size":Vector2(114,17),"tail":340.,"width":5.,"color":Color("ffcda1")},
 	"gilded_helix":{"style":1,"size":Vector2(48,16),"tail":165.,"width":3.2,"variant":.92,"color":Color("fff09a")},
 	"weave_cross":{"style":1,"size":Vector2(42,16),"tail":145.,"width":3.,"variant":.92,"color":Color("b2ffb4")},
-	"crown_orbit":{"style":7,"size":Vector2(47,39),"tail":120.,"width":2.8,"trail_alpha":.36,"variant":.92,"color":Color("9fffe2")},
+	"crown_orbit":{"style":1,"size":Vector2(46,18),"tail":120.,"width":2.4,"trail_alpha":.32,"variant":.92,"color":Color("9fffe2")},
 	"stern_fan":{"color":Color("ff9ecb")},
 	"dawn_fan":{"color":Color("ffe4a0")},
 	"tidal_weave":{"color":Color("7ee9f2")},

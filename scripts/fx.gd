@@ -1,6 +1,7 @@
 extends Node2D
 ## Bounded sparks and analytic emissive quads. Simulation age freezes on pause.
 const EFFECT=preload("res://shaders/weapon_effect.gdshader")
+const V70=preload("res://scripts/v70_weapon_materials.gd")
 const MAX_MARKS=320
 const SKILL_PALETTE=[
 	Color("55f6ff"),
@@ -14,15 +15,20 @@ var particles: Array=[]
 var marks: Array=[]
 var reduced: bool=false
 var effects: MultiMeshInstance2D
+var v70_beams: MultiMeshInstance2D
 var effect_count=0
 var fragments=ArrayMesh.new()
 func _ready() -> void:
 	var quad=QuadMesh.new(); quad.size=Vector2.ONE
+	effects=_effect_layer(quad,EFFECT)
+	v70_beams=_effect_layer(quad,V70.EFFECT)
+func _effect_layer(quad: QuadMesh,shader: Shader) -> MultiMeshInstance2D:
 	var mesh=MultiMesh.new(); mesh.transform_format=MultiMesh.TRANSFORM_2D; mesh.use_colors=true; mesh.use_custom_data=true
 	mesh.mesh=quad; mesh.instance_count=MAX_MARKS; mesh.visible_instance_count=0
-	effects=MultiMeshInstance2D.new(); effects.multimesh=mesh
-	var mat=ShaderMaterial.new(); mat.shader=EFFECT; effects.material=mat
-	effects.show_behind_parent=true; add_child(effects)
+	var layer=MultiMeshInstance2D.new(); layer.multimesh=mesh
+	var mat=ShaderMaterial.new(); mat.shader=shader; layer.material=mat
+	layer.show_behind_parent=true; add_child(layer)
+	return layer
 func burst(at: Vector2,color: Color,count: int=12,force: float=240) -> void:
 	for i in range(maxi(2,count/3) if reduced else count):
 		if particles.size()>=(240 if reduced else 850): break
@@ -39,8 +45,8 @@ func _mark(value: Dictionary,priority: bool=false) -> void:
 	marks.append(value)
 func ring(at: Vector2,color: Color,reach: float=100,duration: float=.35,delay: float=0.) -> void:
 	_mark({"kind":"ring","at":at,"color":color,"reach":reach,"life":duration+delay,"max":duration+delay,"delay":delay})
-func beam(a: Vector2,b: Vector2,color: Color,width: float=10,electric: bool=false,duration: float=.17,optical: Dictionary={}) -> void:
-	_mark({"kind":"beam","at":a,"to":b,"color":color,"width":width,"electric":electric,"life":duration,"max":duration,"seed":float(optical.get("seed",fposmod(a.x*.013+a.y*.019,1.)))},true)
+func beam(a: Vector2,b: Vector2,color: Color,width: float=10,electric: bool=false,duration: float=.17,optical: Dictionary={},v70_material: bool=false) -> void:
+	_mark({"kind":"beam","at":a,"to":b,"color":color,"width":width,"electric":electric,"life":duration,"max":duration,"seed":float(optical.get("seed",fposmod(a.x*.013+a.y*.019,1.))),"v70_material":v70_material},true)
 func muzzle(at: Vector2,axis: Vector2,color: Color,power: float=1.) -> void:
 	_mark({"kind":"muzzle","at":at,"angle":axis.angle(),"color":color,"reach":clampf(32.*power,24.,55.),"life":.10,"max":.10},true)
 func impact(at: Vector2,color: Color,heavy: bool=false) -> void:
@@ -125,6 +131,8 @@ func _process(delta: float) -> void:
 func _update_effects() -> void:
 	if not is_instance_valid(effects): return
 	effect_count=0
+	var current_count=0
+	var legacy_count=0
 	for mark in marks:
 		if float(mark.get("delay",0.))>0.: continue
 		var mode=-1; var size_value=Vector2.ONE; var angle=0.; var at: Vector2=mark.at
@@ -138,11 +146,17 @@ func _update_effects() -> void:
 			"muzzle": mode=4; size_value=Vector2(float(mark.reach)*2.,float(mark.reach)); angle=float(mark.angle)
 			"shield": mode=5; size_value=Vector2.ONE*float(mark.reach)*2.
 		if mode<0 or effect_count>=MAX_MARKS: continue
-		var mesh=effects.multimesh; mesh.set_instance_transform_2d(effect_count,Transform2D(angle,at).scaled_local(size_value))
-		mesh.set_instance_color(effect_count,mark.color)
-		mesh.set_instance_custom_data(effect_count,Color(float(mode)/5.,1.-float(mark.life)/maxf(.001,float(mark.max)),.62 if reduced else .9,float(mark.get("seed",float(effect_count%13)/13.))))
+		var legacy=bool(mark.get("v70_material",false))
+		var mesh=v70_beams.multimesh if legacy else effects.multimesh
+		var index=legacy_count if legacy else current_count
+		mesh.set_instance_transform_2d(index,Transform2D(angle,at).scaled_local(size_value))
+		mesh.set_instance_color(index,mark.color)
+		mesh.set_instance_custom_data(index,Color(float(mode)/5.,1.-float(mark.life)/maxf(.001,float(mark.max)),.62 if reduced else .9,float(mark.get("seed",float(effect_count%13)/13.))))
+		if legacy:legacy_count+=1
+		else:current_count+=1
 		effect_count+=1
-	effects.multimesh.visible_instance_count=effect_count
+	effects.multimesh.visible_instance_count=current_count
+	v70_beams.multimesh.visible_instance_count=legacy_count
 func _draw() -> void:
 	_update_effects()
 	for mark in marks:

@@ -1,4 +1,5 @@
 extends RefCounted
+const V70=preload("res://scripts/v70_weapon_materials.gd")
 ## True optical/electrical salvos. Delayed edges hit at their visible deadline;
 ## ray counts/chain hops stay on the shared entitlement,never per-frame damage.
 const EMISSION=preload("res://scripts/weapon_emission.gd")
@@ -78,7 +79,7 @@ func _packet(a: Vector2,b: Vector2,cast: Dictionary,index: int,electric: bool,no
 	if closure: color=color.lerp(Color.WHITE,.25)
 	# Independent stable phase per ray/edge. Rendering has its own batch,
 	# so dense damage numbers cannot evict the weapon's actual beams.
-	visuals.append({"a":a,"b":b,"color":color,"width":float(optical.width),"electric":electric,"born":now,"until":now+float(profile.duration),"duration":float(profile.duration),"seed":float(optical.seed)})
+	visuals.append({"a":a,"b":b,"color":color,"width":float(optical.width),"electric":electric,"born":now,"until":now+float(profile.duration),"duration":float(profile.duration),"seed":float(optical.seed),"v70_material":cast.v70_material})
 
 func _candidate(grid: Dictionary,at: Vector2,used: Dictionary,radius: float) -> Dictionary:
 	var best: Dictionary={}; var distance=radius*radius
@@ -94,6 +95,7 @@ func _candidate(grid: Dictionary,at: Vector2,used: Dictionary,radius: float) -> 
 func fire(game,trigger: Dictionary,context: Dictionary,origin: Vector2,direction: Vector2,reach: float,damage: float,count: int,color: Color) -> void:
 	var kind=str(trigger.kind); var profile=profile_for(kind,count); var now=float(game.music.timeline)
 	var cast={"game":game,"kind":kind,"profile":profile,"context":context,"origin":origin,"reach":reach,"damage":damage,"pierce":int(trigger.get("pierce",0)),"refractions":clampi(int(trigger.get("refractions",0)),0,64),"color":color,"outcomes":{},"taken":{},"visited":{},"hops":clampi(int(trigger.get("chain_count",3)),1,32),"scheduled":0,"direction":direction}
+	cast.v70_material=kind in V70.IDS
 	game.fx.ring(origin,color,35. if kind in ["arc_bough","laser_fan"] else 66.,.22)
 	if str(trigger.family)=="beam":
 		var geometry=rays(kind,origin,direction,count,float(trigger.get("spread",.8)),now)

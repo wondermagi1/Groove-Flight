@@ -1633,7 +1633,7 @@ func fire_weapon(trigger: Dictionary) -> void:
 			var start=EMISSION.beam_origin(origin,direction,i,count)
 			var tint=EMISSION.volley_color(color,i,int(trigger.get("quality",0)))
 			var width=float(optical.width)
-			var end=start+axis*reach; fx.beam(start,end,tint,width,false,optical.duration,optical)
+			var end=start+axis*reach; fx.beam(start,end,tint,width,false,optical.duration,optical,kind=="beam")
 			# Sort contacts so a finite penetration budget stops at the proper
 			# target, not whichever dictionary happened to be inserted first.
 			var contacts=_ray_contacts(start,end,width*.5)
