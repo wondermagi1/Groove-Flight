@@ -43,8 +43,10 @@ static func outer_opening_radius(planet: String,stage: int,regular: float) -> fl
 	return float(OUTER_OPENING.get(planet,{}).get("radius",regular))
 
 static func endless_wave(wave: int) -> Dictionary:
-	var rank=clampi(wave-1,0,32)
-	return {"name":"无尽 · 第 %d 波"%wave,"seconds":minf(38.,25.+rank*.55),"budget":mini(380,72+rank*12),"elite":wave%3==0,"formation":"radial_bloom" if wave%4==0 else "battalion_grid"}
+	var rank=clampi(wave-1,0,36)
+	var late=clampi(wave-6,0,24)
+	var elite=wave%3==0 or wave>=20 or (wave>=14 and wave%2==0)
+	return {"name":"无尽 · 第 %d 波"%wave,"seconds":minf(38.,25.+rank*.55),"budget":mini(486,72+rank*12+late*4),"elite":elite,"formation":"radial_bloom" if wave%4==0 else "battalion_grid"}
 
 ## A fresh Venus escort opens at baseline. Later planets start half a tier
 ## apart; completed objectives increase ordinary reinforcement pressure.

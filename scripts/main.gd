@@ -37,6 +37,8 @@ const MISSION=preload("res://scripts/planet_mission.gd")
 const EXPEDITION=preload("res://scripts/planet_expedition.gd")
 const PLANET_MUSIC=preload("res://scripts/planet_music_catalog.gd")
 const PLAYLIST=preload("res://scripts/endless_playlist.gd")
+const ENDLESS_REWARDS=preload("res://scripts/endless_rewards.gd")
+const ENDLESS_ELITE=preload("res://scripts/endless_elite.gd")
 const LEVEL_MUSIC_PATH="res://audio/authorized/scott_buckley/filaments.ogg"
 const URANUS_MUSIC_PATH=LEVEL_MUSIC_PATH
 const RECORDED_WEAPON_GROUPS={
@@ -98,6 +100,7 @@ var free_music_run: bool=false
 var endless_run=false
 var endless_order: Array[String]=["mercury"]
 var endless_playlist=PLAYLIST.new()
+var endless_rewards=ENDLESS_REWARDS.new()
 var endless_record={"wave":0,"score":0,"seconds":0.}
 var composer_autosave: Timer
 var audio_transcriber
@@ -519,6 +522,7 @@ func start_run(seed_value: int=0,planet_id: String="",use_composition: bool=fals
 	recorded_weapon_player=null
 	free_music_run=use_composition; music=composer_player if use_composition else standard_music
 	endless_run=use_endless and not use_composition
+	endless_rewards.reset()
 	if endless_run:endless_playlist.reset(endless_order)
 	rhythm.playlist=endless_playlist if endless_run else null
 	if not planet_id.is_empty():
@@ -590,12 +594,13 @@ func start_run(seed_value: int=0,planet_id: String="",use_composition: bool=fals
 		tutorial_active=not endless_run and not test_mode and not bool(settings.tutorial_done) and not bool(settings.tutorial_skipped) and active_planet=="mercury"; tutorial_stage=0; tutorial_origin=player; tutorial_retimed=false
 func _endless_rules(index: int) -> Dictionary:
 	var rules=PLANETS.combat("mercury",difficulty)
-	var rank=clampi(index-1,0,30)
+	var rank=clampi(index-1,0,36)
+	var late=clampi(index-6,0,24)
 	rules.accent=Color("aa9aea")
 	rules.sky_tint=Color("151729")
-	rules.hp_scale=(1.+.072*rank)*(1.18 if difficulty>0 else 1.)
-	rules.damage=(1.+.032*rank)*(1.14 if difficulty>0 else 1.)
-	rules.enemy_speed=(1.+.012*rank)*(1.05 if difficulty>0 else 1.)
+	rules.hp_scale=(1.+.072*rank+.025*late)*(1.18 if difficulty>0 else 1.)
+	rules.damage=(1.+.032*rank+.008*late)*(1.14 if difficulty>0 else 1.)
+	rules.enemy_speed=(1.+.012*rank+.003*late)*(1.05 if difficulty>0 else 1.)
 	rules.drop_scale=1.
 	return rules
 func begin_wave() -> void:
@@ -607,6 +612,7 @@ func begin_wave() -> void:
 		rhythm.forecast(loadout,music.timeline,rhythm_song_time(music.timeline))
 	spawn_telegraphs.clear()
 	wave+=1; wave_start=music.timeline; wave_spawn_start=total_spawned; wave_picked_start=picked; spawned=0;
+	if endless_run:endless_rewards.start_wave(self)
 	kill_combo=0; kill_combo_until=0.
 	planet_rules=_endless_rules(wave) if endless_run else PLANETS.wave_rules(active_planet,wave,difficulty)
 	elite_spawned=false; reward_taken=false
@@ -889,6 +895,7 @@ func toggle_all_panels() -> void:
 func open_editor() -> void:
 	if free_music_run: pause_game(); return
 	if state not in ["combat","reward"]: return
+	if endless_run and not endless_rewards.offers.is_empty():return
 	editor_return=state
 	if state=="combat": editing_changed=false
 	state="editor"; selected_uid=-1; music.hold(true); ui.refresh()
@@ -993,6 +1000,7 @@ func merge_module(uid: int) -> bool:
 	selected_uid=uid; editing_changed=true; refresh_loadout_stats(); prepare_loadout(); sound("reward",-14); ui.refresh(); return true
 func continue_wave() -> bool:
 	if state!="reward" or loadout.equipped_weapons()==0: return false
+	if endless_run and not endless_rewards.offers.is_empty():return false
 	if not expedition.enabled and not reward_taken and not rewards.is_empty(): return false
 	if is_instance_valid(lab): lab.deactivate()
 	if expedition.enabled:
@@ -1026,6 +1034,7 @@ func choose_reward(index: int) -> bool:
 
 func choose_boon(index: int) -> bool:
 	if state!="reward" or reward_taken or index<0 or index>=rewards.size(): return false
+	if endless_run and not endless_rewards.offers.is_empty():return false
 	var boon=rewards[index]
 	if str(boon.get("type",""))!="boon" or not loadout.take(boon): return false
 	reward_taken=true
@@ -1034,6 +1043,12 @@ func choose_boon(index: int) -> bool:
 	if expedition.enabled:editing_changed=true
 	prepare_loadout(); notice="基础强化 · "+str(boon.get("title",boon.get("name",""))); notice_until=music.timeline+2.5
 	sound("reward",-7); ui.refresh(); return true
+
+func choose_endless_reward(index: int) -> bool:
+	if not endless_rewards.choose(self,index):return false
+	sound("reward",-7)
+	ui.refresh()
+	return true
 func reroll() -> bool:
 	return shop_reroll()
 func pause_game() -> void:
@@ -1087,6 +1102,7 @@ func rhythm_tick(now: float=-1.) -> void:
 func resolve_rhythm(now: float) -> void:
 	for event in rhythm.advance(now):dispatch_trigger(event)
 func _play_rhythm_feedback(event: Dictionary) -> void:
+	if state=="combat" and endless_run:endless_rewards.judge(self,event)
 	if state=="combat" and rhythm_required() and not standard_music.stream_paused and not standard_music._begin_pending:
 		mixer.rhythm_feedback(event)
 func set_rhythm_offset(value: float) -> void:
@@ -1164,7 +1180,8 @@ func _physics_process(delta: float) -> void:
 		fx.burst(player,Color("d5f9ff"),2,30)
 	else:
 		var boost=mission.STORM.BOOST if expedition.enabled and active_planet=="jupiter" and music.timeline<mission.storm.boost_until else 1.
-		player+=input*move_speed*(1.+float(stats_snapshot.get("move_percent",0)))*boost*delta
+		var bonus=endless_rewards.flight_bonus() if endless_run else 0.
+		player+=input*move_speed*(1.+float(stats_snapshot.get("move_percent",0))+bonus)*boost*delta
 	player=player.clamp(field().position+Vector2.ONE*18,field().end-Vector2.ONE*18)
 	var movement=clampf(Vector2(player).distance_to(previous_player)/maxf(1.,move_speed*delta),0.,1.)
 	engine_thrust=move_toward(engine_thrust,movement,delta*8.)
@@ -1182,6 +1199,7 @@ func dash(direction: Vector2=Vector2.ZERO) -> bool:
 	dash_left=.17; dash_cooldown=dash_recharge; invulnerable=maxf(invulnerable,dash_guard_seconds)
 	shield_points=minf(8.,maxf(shield_points,float(event_snapshot.get("shield_dash",0)))); shield_until=music.timeline+4.
 	pending_dash_missiles+=int(event_snapshot.get("missiles_dash",0))
+	if endless_run:endless_rewards.dash(self)
 	fx.ring(player,Color("b8faff"),60,.22)
 	fx.dash_wake(player,dash_dir,FLEET.ship(selected_ship).color)
 	if shield_points>0: fx.shield(player,Color("ffc45e"),82.); sound("shield",-19.,.9)
@@ -1312,7 +1330,7 @@ func on_step(index: int,serial: int,deadline: float) -> void:
 	spawn_for_step(serial)
 	for enemy in enemies:
 		if enemy.hp<=0: continue
-		if enemy.kind=="elite" and not enemy.has("mars_role") and posmod(serial+int(enemy.uid)*2,32)==0: enemy_fire(enemy)
+		if enemy.kind=="elite" and not enemy.has("mars_role") and not enemy.has("rapid_elite") and posmod(serial+int(enemy.uid)*2,32)==0: enemy_fire(enemy)
 		if enemy.kind=="boss": boss_step(enemy,serial)
 	if free_music_run: return
 	if posmod(serial,16)==0:
@@ -1355,17 +1373,19 @@ func spawn_for_step(serial: int) -> void:
 		return
 	var config=wave_profile(); var elapsed=music.timeline-wave_start
 	receipt.count("spawn_checks")
-	var batch=mini(68,18+maxi(0,wave-1)*3) if endless_run else ARRIVAL.batch_size(wave,int(config.budget),str(config.formation))
+	var batch=mini(78,18+maxi(0,wave-1)*3) if endless_run else ARRIVAL.batch_size(wave,int(config.budget),str(config.formation))
 	var dispatch_seconds=maxf(1.,float(config.seconds)-ARRIVAL.WARNING_SECONDS-.5)
 	var desired=mini(int(config.budget),batch+int(maxf(0.,elapsed)/dispatch_seconds*(int(config.budget)-batch)))
 	var reserved=0
 	for plan in spawn_telegraphs:
 		if bool(plan.get("wave_budget",false)): reserved+=int(plan.count)
 	var amount=mini(batch,desired-spawned-reserved)
+	if endless_run and config.elite and not elite_spawned and elapsed>float(config.seconds)*.40 and enemies.size()+reserved<MAX_ENEMIES:
+		elite_spawned=not spawn_enemy("elite").is_empty()
 	if amount<batch and desired<int(config.budget): return
 	if amount>0: spawn_wave_group(amount,str(config.formation))
-	if config.elite and not elite_spawned and elapsed>float(config.seconds)*.40 and enemies.size()<MAX_ENEMIES:
-		elite_spawned=true; spawn_enemy("elite")
+	if not endless_run and config.elite and not elite_spawned and elapsed>float(config.seconds)*.40 and enemies.size()<MAX_ENEMIES:
+		elite_spawned=not spawn_enemy("elite").is_empty()
 
 func spawn_wave_group(amount: int,style: String,boss_support: bool=false,landing: float=-1.,beacon_crest: bool=false,opening_gap: float=0.) -> void:
 	var reserved=0
@@ -1454,6 +1474,7 @@ func spawn_enemy(kind: String,position: Vector2=Vector2.INF,regular_reinforcemen
 		enemy.radius=float(PLANETS.planet(active_planet).boss_radius); enemy.machine_style=int(PLANETS.planet(active_planet).index)
 		enemy.entry_until=music.timeline+2.4; enemy.machine_name=PLANETS.planet(active_planet).bossname
 	enemy.speed=float(enemy.speed)*float(planet_rules.enemy_speed); enemy.damage=float(planet_rules.damage)
+	if kind=="elite":ENDLESS_ELITE.install(self,enemy)
 	if kind not in ["elite","boss"]: enemy.radius=ARRIVAL.hull_radius(kind)
 	if kind not in ["elite","boss"]: enemy.armed_after=music.timeline+1.
 	if kind=="lance": enemy.damage*=1.18
@@ -1495,6 +1516,8 @@ func update_enemies(delta: float) -> void:
 			enemy.phase=next_phase
 		elif enemy.has("mars_role"):
 			MISSION.MARS.update_fighter(self,enemy,music.timeline,delta)
+		elif enemy.has("rapid_elite"):
+			ENDLESS_ELITE.update(self,enemy,delta)
 		elif SWARM.is_ordinary(enemy):
 			SWARM.update(enemy,music.timeline,player)
 		elif not FORMATION.update(enemy,music.timeline,delta,player):
@@ -1864,6 +1887,7 @@ func update_bullets(frame_delta: float) -> void:
 			bullet.retiring=true; bullet.fade_age=0.; bullet.life=VISUALS.RANGE_FADE_SECONDS
 func hurt_enemy(enemy: Dictionary,damage: float,kind: String,context: Dictionary={},allow_procs: bool=true,visual_color: Color=Color.TRANSPARENT,_source_point: Vector2=Vector2.INF) -> void:
 	if damage<=0 or enemy.hp<=0 or state!="combat": return
+	if endless_run and enemy.kind=="elite" and allow_procs and bool(context.get("endless_elite_bonus",false)):damage*=1.12
 	if MISSION.MARS.exposed(enemy,music.timeline):
 		damage*=1.25
 		enemy.patrol_exposed_damage=float(enemy.get("patrol_exposed_damage",0.))+minf(float(enemy.hp),damage)
@@ -1961,6 +1985,7 @@ func update_warnings() -> void:
 		if state!="combat": return
 func update_pickups(delta: float) -> void:
 	var reach=175.*float(stats_snapshot.get("magnet",1.))
+	if endless_run:reach*=endless_rewards.pickup_multiplier()
 	for i in range(pickups.size()-1,-1,-1):
 		var item=pickups[i]; item.life-=delta
 		if item.life<=0: pickups.remove_at(i); continue
@@ -1971,6 +1996,7 @@ func update_pickups(delta: float) -> void:
 func collect_pickup(item: Dictionary,with_sound: bool=true) -> void:
 	var amount=int(item.get("amount",1)); dust+=amount
 	picked+=amount
+	if endless_run:endless_rewards.collect(self,amount,with_sound)
 	if item.get("heal",false): health=minf(health+1,loadout.max_health)
 	health=minf(float(stats_snapshot.get("max_health",10)),health+float(event_snapshot.get("heal_pickup",0))*int(item.get("heal_units",amount)))
 	if with_sound: sound("pickup",-15,1.+(picked%3)*.025)
@@ -2005,6 +2031,11 @@ func hurt_player(amount: float) -> void:
 		shield_renderer.impact(music.timeline)
 		fx.shield(player,Color("ffc45e"),96.); sound("shield",-8); request_music_space(.32); return
 	var received=float(amount)/(1.+.12*float(stats_snapshot.get("armor",0)))
+	if endless_run:
+		if endless_rewards.block(self):
+			_grant_player_guard(.3)
+			return
+		received=endless_rewards.damage_taken(received)
 	receipt.received+=received; receipt.death_reason=last_damage_reason
 	health=maxf(0,health-received); invulnerable=.8
 	if health>0: _grant_player_guard(3.)
@@ -2093,6 +2124,9 @@ func check_wave() -> void:
 	shop_offers=loadout.make_shop(rng,wave,[],3,3,price,featured_shop_item())
 	shop_reroll_cost=20 if endless_run else BALANCE.reroll_cost(int(PLANETS.planet(active_planet).index));editing_changed=false;selected_uid=-1
 	rewards=loadout.wave_boon_choices(rng,endless_run);reward_taken=false
+	if endless_run:
+		endless_rewards.offer_wave(wave,rng)
+		if not endless_rewards.offers.is_empty():rewards.clear()
 	state="reward"; music.hold(true); sound("reward",-9); ui.refresh()
 func finish_run(won: bool) -> void:
 	if state!="combat" or is_preview: return
@@ -2200,6 +2234,7 @@ func _draw() -> void:
 		if enemy.has("mars_role"):
 			MISSION.MARS.draw_fighter(self,enemy,music.timeline)
 		elif enemy.kind=="elite":
+			if enemy.has("rapid_elite"):ENDLESS_ELITE.draw_attack(self,enemy,music.timeline,bool(settings.reduced_fx))
 			draw_arc(enemy.at,enemy.radius*1.5,0,TAU*enemy.hp/enemy.max_hp,48,Color("ff9ab2"),3,true)
 	weapon_renderer.visible=true
 	weapon_renderer.update_projectiles(bullets,visible_rect,bool(settings.reduced_fx))
@@ -2344,6 +2379,7 @@ func dispatch_trigger(trigger: Dictionary) -> void:
 		rhythm.last_volley_at=float(trigger.get("performed_at",music.timeline))
 		trigger=trigger.duplicate(true);trigger.count=scaled;trigger.rhythm_count_scaled=true
 		trigger.rhythm_full_count=full;trigger.rhythm_ratio=ratio
+		if endless_run:endless_rewards.adjust_salvo(self,trigger,track,C.GROWTH.count_limit(C.item(str(trigger.kind))))
 	fire_log.append({"step":posmod(int(trigger.serial),8),"track":trigger.get("track",0),"uid":trigger.uid,"serial":trigger.serial,"deadline":trigger.deadline,"actual":music.timeline,"kind":trigger.kind,"voice":trigger.voice,"pitch":trigger.get("pitch",0),"cadence_step":trigger.get("cadence_step",0),"cadence_scale":trigger.get("cadence_scale",1.),"pilot":trigger.get("pilot",""),"repeat_index":trigger.get("repeat_index",0),"event_id":trigger.event_id})
 	fire_log.back().count=int(trigger.get("count",0));fire_log.back().full_count=int(trigger.get("rhythm_full_count",trigger.get("count",0)))
 	fire_log.back().rhythm_ratio=float(trigger.get("rhythm_ratio",1.))

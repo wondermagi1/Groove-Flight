@@ -231,7 +231,62 @@ func section_title(content: VBoxContainer,text_value: String,subtitle: String=""
 	content.add_child(label(text_value,30))
 	if not subtitle.is_empty(): content.add_child(label(subtitle,17,UI.MUTED))
 func reward_screen() -> void:
+	if game.endless_run and not game.endless_rewards.offers.is_empty():
+		_endless_reward_screen()
+		return
 	arsenal_screen("shop")
+
+func _endless_reward_screen() -> void:
+	var view=get_viewport().get_visible_rect().size
+	var content=panel(minf(1080.,view.x-30.),398.)
+	content.name="EndlessRewardChoices"
+	var mythic=game.wave%6==0
+	var color=UI.GOLD if mythic else Color("82ead7")
+	var subtitle="领取后进入补给站 · 本局生效"
+	if mythic and not game.endless_rewards.mythic.is_empty():
+		subtitle="保留或替换当前装备 · 同时激活一件"
+	section_title(content,"第 %d 波 · %s"%[game.wave,"神级装备" if mythic else "无尽增益"],subtitle)
+	var cards=HBoxContainer.new()
+	cards.add_theme_constant_override("separation",14)
+	cards.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	content.add_child(cards)
+	var icon_script=preload("res://scripts/endless_reward_icon.gd")
+	for index in range(game.endless_rewards.offers.size()):
+		var id: String=game.endless_rewards.offers[index]
+		var card=Button.new()
+		card.name="EndlessReward%d"%index
+		card.custom_minimum_size.y=253.
+		card.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		card.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+		card.tooltip_text=game.ENDLESS_REWARDS.description(id)
+		style_button(card,color)
+		card.pressed.connect(game.choose_endless_reward.bind(index))
+		cards.add_child(card)
+		var margin=MarginContainer.new()
+		margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		margin.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		for side in ["left","right","top","bottom"]:margin.add_theme_constant_override("margin_"+side,15)
+		card.add_child(margin)
+		var parts=VBoxContainer.new()
+		parts.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		parts.add_theme_constant_override("separation",6)
+		margin.add_child(parts)
+		var icon=icon_script.new()
+		icon.custom_minimum_size=Vector2(94.,90.)
+		icon.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
+		icon.configure(id,color,mythic)
+		parts.add_child(icon)
+		var title_label=label(game.ENDLESS_REWARDS.title(id),23,color)
+		title_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		parts.add_child(title_label)
+		var detail=label(game.ENDLESS_REWARDS.description(id),16,UI.TEXT)
+		detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		detail.size_flags_vertical=Control.SIZE_EXPAND_FILL
+		detail.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		parts.add_child(detail)
+		var action=label("保留 →" if id==game.endless_rewards.mythic else "选择 →",16,color)
+		action.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		parts.add_child(action)
 
 func doctrine_screen() -> void:
 	pass
@@ -323,6 +378,12 @@ func results_screen() -> void:
 		section_title(content,"无尽演奏 · 本局结束")
 		content.add_child(label("第 %d 波    击破 %d    得分 %d"%[game.wave,game.kills,game.score],24))
 		content.add_child(label("战斗 %d分%02d秒    最高第 %d 波"%[int(game.music.timeline)/60,int(game.music.timeline)%60,game.endless_record.wave],19,UI.MUTED))
+		if not game.endless_rewards.mythic.is_empty():
+			content.add_child(label(game.ENDLESS_REWARDS.title(game.endless_rewards.mythic)+" · 神级装备",20,UI.GOLD))
+		if not game.endless_rewards.owned.is_empty():
+			var earned=label("特殊增益  "+" · ".join(game.endless_rewards.owned.map(game.ENDLESS_REWARDS.title)),16,UI.MUTED)
+			earned.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+			content.add_child(earned)
 		content.add_child(button("原播放顺序再来一局 / R",game.start_endless))
 		content.add_child(button("编辑播放顺序",game.open_endless,UI.ACCENT))
 		content.add_child(button("返回主菜单",game.return_title,UI.MUTED))

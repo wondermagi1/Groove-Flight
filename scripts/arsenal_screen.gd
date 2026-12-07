@@ -586,6 +586,21 @@ func _build_buffs(rect: Rect2) -> void:
 		var module: Dictionary = game.loadout.find(uid)
 		if not module.is_empty() and DATA.item(str(module.kind)).get("category", "weapon") != "weapon": buffs.append(module)
 	var column := _panel(rect, "已装备增益  %d" % buffs.size(), "")
+	if bool(game.get("endless_run")):
+		var extra=game.endless_rewards
+		if not extra.mythic.is_empty():
+			var gear=_label("神级 · "+game.ENDLESS_REWARDS.title(extra.mythic),15,UI.GOLD)
+			gear.mouse_filter=Control.MOUSE_FILTER_PASS
+			gear.tooltip_text=game.ENDLESS_REWARDS.description(extra.mythic)
+			column.add_child(gear)
+		if not extra.owned.is_empty():
+			var received=_label("无尽增益  %d"%extra.owned.size(),15,Color("82ead7"))
+			received.mouse_filter=Control.MOUSE_FILTER_PASS
+			var notes: Array[String]=[]
+			for id in extra.owned:
+				notes.append("%s · %s"%[game.ENDLESS_REWARDS.title(id),game.ENDLESS_REWARDS.description(id)])
+			received.tooltip_text="\n".join(notes)
+			column.add_child(received)
 	var boon_text: Array=game.loadout.boon_summary() if game.loadout.has_method("boon_summary") else []
 	if not boon_text.is_empty():
 		var boon_banner=_label("航段强化 · "+" · ".join(boon_text),15,Color("e7c88d"))
