@@ -1367,7 +1367,7 @@ func spawn_for_step(serial: int) -> void:
 	if config.elite and not elite_spawned and elapsed>float(config.seconds)*.40 and enemies.size()<MAX_ENEMIES:
 		elite_spawned=true; spawn_enemy("elite")
 
-func spawn_wave_group(amount: int,style: String,boss_support: bool=false,landing: float=-1.,beacon_crest: bool=false) -> void:
+func spawn_wave_group(amount: int,style: String,boss_support: bool=false,landing: float=-1.,beacon_crest: bool=false,opening_gap: float=0.) -> void:
 	var reserved=0
 	for plan in spawn_telegraphs: reserved+=int(plan.count)
 	amount=mini(amount,MAX_ENEMIES-enemies.size()-reserved)
@@ -1377,7 +1377,7 @@ func spawn_wave_group(amount: int,style: String,boss_support: bool=false,landing
 	if endless_run and wave>1:
 		var types=["mote","armor","dart","splitter","sentinel","lance","mirror"]
 		kind=types[rng.randi_range(0,mini(types.size()-1,wave))]
-	var plan=ARRIVAL.choose(self,amount,kind,style,beacon_crest)
+	var plan=ARRIVAL.choose(self,amount,kind,style,beacon_crest,opening_gap)
 	if plan.is_empty(): return
 	plan.kind=kind; plan.count=amount; plan.born=music.timeline
 	plan.deadline=maxf(landing,music.timeline+ARRIVAL.WARNING_SECONDS)
@@ -1399,7 +1399,7 @@ func update_spawn_telegraphs() -> void:
 			# A live pursuer may enter a warning during its lead-in. Re-warn a
 			# clear location or wait; never materialize a matrix on occupied hulls.
 			spawn_telegraphs.remove_at(i)
-			var replacement=ARRIVAL.choose(self,int(plan.count),str(plan.kind),str(plan.get("shape","battalion_grid")),bool(plan.get("beacon_crest",false)))
+			var replacement=ARRIVAL.choose(self,int(plan.count),str(plan.kind),str(plan.get("shape","battalion_grid")),bool(plan.get("beacon_crest",false)),float(plan.get("opening_gap",0.)))
 			if replacement.is_empty(): continue
 			for key in replacement: plan[key]=replacement[key]
 			plan.born=music.timeline; plan.deadline=music.timeline+ARRIVAL.WARNING_SECONDS

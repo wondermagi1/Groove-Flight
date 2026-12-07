@@ -110,8 +110,8 @@ func engaged(game) -> bool:
 		"patrol":return patrols.active()
 		"storm_chase":return storm.passed>0
 		"hunt","destroy":return target_uid>=0 or (not pending.is_empty() and float(pending.due)!=INF and _inside(game,beacon,840.))
-		"gates":return capture<gate_seconds() and _inside(game,gate_entrance(game),GATE_SCAN_RADIUS)
-		"resonance":return _inside(game,resonance_position(game,resonance_plate),PLATE_RADIUS)
+		"gates":return capture<gate_seconds() and _inside(game,gate_entrance(game),gate_scan_radius())
+		"resonance":return _inside(game,resonance_position(game,resonance_plate),plate_radius())
 	return false
 func reset(game,active: bool) -> void:
 	enabled=active;expedition=game.expedition.enabled;planet=game.active_planet;done=0;capture=0.;resonance=0;beacon_hp=180.;defended=0;failed=false
@@ -134,7 +134,24 @@ func unlock_wave() -> int:
 	return [1,3,5,7][mini(done,3)]
 func available(game) -> bool:return expedition or game.wave>=unlock_wave() or game.boss_down
 func _inside(game,point: Vector2,radius: float) -> bool:return game.player.distance_to(point)<=radius
-func sample_radius() -> float:return 160. if planet=="mercury" else 110.
+func sample_radius() -> float:
+	if expedition and planet=="neptune":return BALANCE.NEPTUNE_SCAN_RADIUS
+	return 160. if planet=="mercury" else 110.
+
+func gate_scan_radius() -> float:
+	return BALANCE.outer_opening_radius(planet,done,GATE_SCAN_RADIUS) if expedition else GATE_SCAN_RADIUS
+
+func plate_radius() -> float:
+	return BALANCE.outer_opening_radius(planet,done,PLATE_RADIUS) if expedition else 230.
+
+func opening_birth_zone(game) -> Dictionary:
+	if not expedition or done!=0:return {}
+	match role():
+		"collect":return {"center":beacon,"radius":sample_radius()}
+		"gates":return {"center":gate_entrance(game),"radius":gate_scan_radius()}
+		"resonance":return {"center":beacon,"radius":plate_radius()+beacon.distance_to(resonance_position(game,0))}
+	return {}
+
 func is_beacon_defense() -> bool:return expedition and planet=="mercury" and guard_phase==1
 func protected_objective() -> bool:
 	if expedition and planet=="earth":return relay_active
@@ -322,7 +339,7 @@ func enemy_defeated(game,enemy: Dictionary) -> void:
 		return
 	if role()=="gates":
 		var entrance=gate_entrance(game)
-		if capture>=gate_seconds() or not _inside(game,entrance,GATE_SCAN_RADIUS) or entrance.distance_to(enemy.at)>340.:return
+		if capture>=gate_seconds() or not _inside(game,entrance,gate_scan_radius()) or entrance.distance_to(enemy.at)>340.:return
 		var credit=minf(BALANCE.SATURN_KILL_CREDIT,maxf(0.,gate_seconds()*BALANCE.SATURN_KILL_CREDIT_LIMIT-gate_assist))
 		gate_assist+=credit
 		_charge_gate(game,credit)
@@ -389,7 +406,7 @@ func step(game) -> void:
 				if capture>=scan_seconds():_advance(game)
 		"resonance":
 			var plate=resonance_position(game,resonance_plate)
-			if gained>0 and _inside(game,plate,PLATE_RADIUS if expedition else 230.):
+			if gained>0 and _inside(game,plate,plate_radius()):
 				resonance+=gained
 				resonance_hit_at=now
 			if resonance>=resonance_quota():
@@ -397,7 +414,7 @@ func step(game) -> void:
 					resonance_plate=1;resonance=0
 					resonance_hit_at=-INF
 					game.expedition.timing.mark(now,done+1,"resonance_switch")
-					game.fx.ring(plate,game.planet_rules.accent,PLATE_RADIUS,.45)
+					game.fx.ring(plate,game.planet_rules.accent,plate_radius(),.45)
 					game.sound("reward",-12.)
 				else:_advance(game)
 		"escort":
@@ -430,7 +447,7 @@ func step(game) -> void:
 					if float(enemy.hp)<=0.:_advance(game)
 		"gates":
 			if expedition and capture<gate_seconds():
-				if _inside(game,gate_entrance(game),GATE_SCAN_RADIUS):
+				if _inside(game,gate_entrance(game),gate_scan_radius()):
 					_charge_gate(game,dt)
 				last_player=game.player
 				return
@@ -690,8 +707,8 @@ func draw_world(game) -> void:
 			if expedition:
 				if capture<gate_seconds():
 					var entry=gate_entrance(game)
-					game.draw_arc(entry,GATE_SCAN_RADIUS,0.,TAU,64,Color(color,.31),1.5,true)
-					game.draw_arc(entry,GATE_SCAN_RADIUS,-PI*.5,-PI*.5+TAU*capture/gate_seconds(),48,color,3.,true)
+					game.draw_arc(entry,gate_scan_radius(),0.,TAU,72,Color(color,.31),1.5,true)
+					game.draw_arc(entry,gate_scan_radius(),-PI*.5,-PI*.5+TAU*capture/gate_seconds(),72,color,3.,true)
 					_draw_station(game,entry,18.,color,capture/gate_seconds(),true)
 				else:
 					color=Color("9ee4b8")
@@ -707,13 +724,14 @@ func draw_world(game) -> void:
 				var a=resonance_position(game,0)
 				var b=resonance_position(game,1)
 				var direction=a.direction_to(b)
-				game.draw_dashed_line(a+direction*PLATE_RADIUS,b-direction*PLATE_RADIUS,Color(color,.55 if resonance_plate==1 else .23),2.,9.,true)
+				var radius=plate_radius()
+				game.draw_dashed_line(a+direction*radius,b-direction*radius,Color(color,.55 if resonance_plate==1 else .23),2.,9.,true)
 				for index in range(2):
 					var plate=resonance_position(game,index)
 					var active=index==resonance_plate
 					var filled=resonance if active else (resonance_quota() if index<resonance_plate else 0)
 					var pulse=0. if game.fx.reduced else 1.-smoothstep(0.,.27,now-resonance_hit_at)
-					OUTER_ART.crystal(game,plate,color,PLATE_RADIUS,filled,resonance_quota(),active,index<resonance_plate,pulse)
+					OUTER_ART.crystal(game,plate,color,radius,filled,resonance_quota(),active,index<resonance_plate,pulse)
 			else:
 				game.draw_arc(beacon,230.,0.,TAU,64,Color(color,.3),1.5,true)
 				_draw_station(game,beacon,30.,color,float(resonance)/4.,true)

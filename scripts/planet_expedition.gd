@@ -140,12 +140,19 @@ func advance_incursion(game) -> void:
 	elif now<next_incursion:return
 	var pressure=clampf(float(game.mission.guard_elapsed)/game.BALANCE.BEACON_SECONDS,0.,1.) if defending else 0.
 	var counterattack=game.active_planet=="earth" and game.mission.relay_counterattack()
-	next_incursion=now+maxf(1.5,float(route.spacing)-stage*.23-pressure*.7-(.5 if counterattack else 0.))
+	var opening: Dictionary=BALANCE.OUTER_OPENING.get(game.active_planet,{}) if stage==0 else {}
+	var deadline: float=game.mission.active_deadline()
+	var stage_elapsed=now-(deadline-BALANCE.OUTER_STAGE_SECONDS) if is_finite(deadline) else 0.
+	var opening_ramp=smoothstep(15.,49.,stage_elapsed)
+	var interval=maxf(1.5,float(route.spacing)-stage*.23-pressure*.7-(.5 if counterattack else 0.))
+	if not opening.is_empty():
+		interval=lerpf(float(opening.interval),maxf(interval,3.6),opening_ramp)
+	next_incursion=now+interval
 	if crest:next_incursion=maxf(next_incursion,landing+2.)
 	var distance_limit=game.visible_world().grow(680.)
 	var nearby=0
 	for enemy in game.enemies:
-		if float(enemy.hp)>0. and distance_limit.has_point(enemy.at):nearby+=1
+		if float(enemy.hp)>0. and (not opening.is_empty() or distance_limit.has_point(enemy.at)):nearby+=1
 	var reserved=0
 	for plan in game.spawn_telegraphs:reserved+=int(plan.count)
 	nearby+=reserved
@@ -155,10 +162,8 @@ func advance_incursion(game) -> void:
 	var rank=BALANCE.reinforcement_rank(int(game.planet_rules.planet_style),mini(stage,route.points.size()-1))
 	cap+=roundi(rank*7.)
 	batch+=roundi(rank*3.)
-	var deadline: float=game.mission.active_deadline()
 	if is_finite(deadline):
-		var elapsed=BALANCE.OUTER_STAGE_SECONDS-(deadline-now)
-		var pressure_scale=.76+.28*smoothstep(12.,30.,elapsed)+.16*smoothstep(36.,51.,elapsed)
+		var pressure_scale=.76+.28*smoothstep(12.,30.,stage_elapsed)+.16*smoothstep(36.,51.,stage_elapsed)
 		cap=roundi(cap*pressure_scale)
 		batch=roundi(batch*pressure_scale)
 	if counterattack:
@@ -173,10 +178,17 @@ func advance_incursion(game) -> void:
 		batch=roundi(batch*game.BALANCE.MERCURY_SWARM_SCALE)
 		if crest:batch=roundi(batch*1.38)
 		elif first_mercury and defending and float(game.mission.guard_elapsed)<12.:batch=roundi(batch*.72)
+	var opening_gap=0.
+	if not opening.is_empty():
+		var opening_cap=int(opening.cap)+(4 if game.difficulty>0 else 0)
+		var opening_batch=int(opening.batch)+(1 if game.difficulty>0 else 0)
+		cap=roundi(lerpf(opening_cap,cap,opening_ramp*.76))
+		batch=roundi(lerpf(opening_batch,batch,opening_ramp*.76))
+		opening_gap=lerpf(float(opening.birth_gap),520.,opening_ramp)
 	var amount=mini(maxi(0,cap-nearby),batch)
 	amount=mini(amount,game.MAX_ENEMIES-64-game.enemies.size()-reserved)
 	if amount>=5:
-		game.spawn_wave_group(amount,str(game.wave_profile().formation),false,landing,crest)
+		game.spawn_wave_group(amount,str(game.wave_profile().formation),false,landing,crest,opening_gap)
 	if game.active_planet!="mars" and stage>0 and bool(game.wave_profile().elite) and not game.elite_spawned and now-game.wave_start>7. and nearby<cap:
 		game.elite_spawned=not game.spawn_enemy("elite").is_empty()
 

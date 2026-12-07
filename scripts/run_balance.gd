@@ -29,8 +29,18 @@ const SATURN_CALIBRATION=[22.,25.,28.,31.]
 const SATURN_KILL_CREDIT=.65
 const SATURN_KILL_CREDIT_LIMIT=.4
 const NEPTUNE_SCAN_SECONDS=30.
+const NEPTUNE_SCAN_RADIUS=300.
 const NEPTUNE_ESCORT_SECONDS=38.
 const NEPTUNE_CORE_HP=2250.
+const OUTER_OPENING={
+	"saturn":{"radius":315.,"interval":4.8,"batch":10,"cap":24,"birth_gap":660.},
+	"uranus":{"radius":245.,"interval":5.0,"batch":10,"cap":24,"birth_gap":690.},
+	"neptune":{"radius":NEPTUNE_SCAN_RADIUS,"interval":5.5,"batch":9,"cap":22,"birth_gap":750.},
+}
+
+static func outer_opening_radius(planet: String,stage: int,regular: float) -> float:
+	if stage!=0:return regular
+	return float(OUTER_OPENING.get(planet,{}).get("radius",regular))
 
 static func endless_wave(wave: int) -> Dictionary:
 	var rank=clampi(wave-1,0,32)

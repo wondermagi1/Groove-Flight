@@ -1,6 +1,7 @@
 extends RefCounted
 ## Birth layout only. These plans never constrain an enemy after it appears.
 const WARNING_SECONDS=.8
+const OPENING_OBJECTIVE_MARGIN=190.
 const MANEUVER=preload("res://scripts/enemy_maneuver.gd")
 const PLAYER_CLEARANCE=MANEUVER.PLAYER_BIRTH_GAP
 const TOP_LANES=[-PI*.75,-PI*.5,-PI*.25]
@@ -41,8 +42,13 @@ static func player_safe(game,plan: Dictionary) -> bool:
 	if not plan.has("deployment"): return false
 	var swept: Rect2=plan.deployment.swept
 	var closest=Vector2(game.player).clamp(swept.position,swept.end)
-	if closest.distance_to(game.player)<PLAYER_CLEARANCE-.01: return false
+	if closest.distance_to(game.player)<maxf(PLAYER_CLEARANCE,float(plan.get("opening_gap",0.)))-.01:return false
 	var mission=game.get("mission")
+	var zone: Dictionary=plan.get("opening_zone",{})
+	if not zone.is_empty():
+		var center: Vector2=zone.center
+		var near=center.clamp(swept.position,swept.end)
+		if near.distance_to(center)<float(zone.radius)+OPENING_OBJECTIVE_MARGIN:return false
 	if mission!=null and mission.enabled and not mission.complete() and mission.protected_objective():
 		if Rect2(plan.rect).grow(105.).has_point(mission.beacon) or swept.grow(70.).has_point(mission.beacon):return false
 	if mission!=null and mission.enabled and mission.planet=="mars":
@@ -110,7 +116,7 @@ static func layout(center: Vector2,count: int,kind: String,style: String="battal
 	var size=Vector2(columns,rows)*spacing+Vector2.ONE*16.
 	return {"points":points,"rect":Rect2(center-size*.5,size),"columns":columns,"rows":rows,"spacing":spacing,"shape":style}
 
-static func choose(game,count: int,kind: String,style: String="battalion_grid",beacon_crest: bool=false) -> Dictionary:
+static func choose(game,count: int,kind: String,style: String="battalion_grid",beacon_crest: bool=false,opening_gap: float=0.) -> Dictionary:
 	var shape=layout(Vector2.ZERO,count,kind,style)
 	var half: Vector2=shape.rect.size*.5
 	var view: Rect2=game.visible_world().grow(-45.)
@@ -126,6 +132,10 @@ static func choose(game,count: int,kind: String,style: String="battalion_grid",b
 		crest_view.size.y=maxf(0.,view.end.y-top)
 		crest_view.position.y=top
 	if count>=300: view=view.grow(900.)
+	var zone: Dictionary={}
+	if opening_gap>0.:
+		view=view.grow(opening_gap+160.)
+		zone=game.mission.opening_birth_zone(game)
 	var first_lane=game.rng.randi_range(0,2)
 	for attempt in range(60):
 		var lane=(first_lane+attempt)%3
@@ -133,7 +143,7 @@ static func choose(game,count: int,kind: String,style: String="battalion_grid",b
 		var prefer_visible=beacon_crest and attempt<18
 		var search_view=crest_view if prefer_visible else view
 		if attempt>=30:search_view=view.grow(1400.)
-		var reach=3200. if attempt>=30 else (2200. if count>=300 else 1500.)
+		var reach=3200. if attempt>=30 else (2200. if count>=300 or opening_gap>0. else 1500.)
 		if axis.x>.001: reach=minf(reach,(search_view.end.x-game.player.x-half.x)/axis.x)
 		elif axis.x<-.001: reach=minf(reach,(search_view.position.x-game.player.x+half.x)/axis.x)
 		if axis.y>.001: reach=minf(reach,(search_view.end.y-game.player.y-half.y)/axis.y)
@@ -147,6 +157,9 @@ static func choose(game,count: int,kind: String,style: String="battalion_grid",b
 		var deployment=MANEUVER.deployment_space(center,area.points,game.player,style)
 		if deployment.is_empty(): continue
 		area.deployment=deployment
+		if opening_gap>0.:
+			area.opening_gap=opening_gap
+			area.opening_zone=zone
 		if not player_safe(game,area): continue
 		var occupied=false
 		for pending in game.spawn_telegraphs:

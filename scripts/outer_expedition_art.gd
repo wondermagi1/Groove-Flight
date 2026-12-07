@@ -44,8 +44,8 @@ static func scanner(canvas: CanvasItem,at: Vector2,tint: Color,reach: float,fill
 	canvas.draw_arc(dish,25.,PI*.10,PI*.95,18,tint,2.5,true)
 	canvas.draw_line(dish,dish+Vector2(0.,25.),tint,2.,true)
 	canvas.draw_circle(dish,4.5,tint)
-	canvas.draw_arc(at,reach,0.,TAU,48,Color(tint,.22),1.5,true)
-	canvas.draw_arc(at,reach,-PI*.5,-PI*.5+fill*TAU,48,tint,3.,true)
+	canvas.draw_arc(at,reach,0.,TAU,96,Color(tint,.34),1.5,true)
+	canvas.draw_arc(at,reach,-PI*.5,-PI*.5+fill*TAU,96,tint,3.,true)
 	if not reduced:
 		var heading=Vector2.from_angle(now*1.35)
 		canvas.draw_line(at+heading*46.,at+heading*reach,Color(tint,.46),1.4,true)
