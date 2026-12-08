@@ -6,7 +6,8 @@ const CURRENT_TRAIL=preload("res://shaders/weapon_trail.gdshader")
 func verify_projectiles() -> void:
 	var render=game.weapon_renderer
 	var bounds=Rect2(-3000,-3000,6000,6000)
-	check(V70.IDS.size()==24 and game.C.playable_weapons().size()==32,"Historical roster is frozen and all 32 weapons remain available")
+	var active_ids=game.C.playable_weapons().map(func(row):return row.id)
+	check(V70.IDS.size()==24 and V70.IDS.all(func(id):return id in active_ids),"All 24 historical weapons remain active")
 	for weapon in game.C.playable_weapons():
 		var id=str(weapon.id)
 		check(render.definitions[id].has("batch")==V70.IDS.has(id),"Material route for "+id)

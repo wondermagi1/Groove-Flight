@@ -1,9 +1,10 @@
 extends RefCounted
 ## A wave owns one moving front. Rendering and swept hits use the same samples.
-const IDS=["silk_wave","corona_fault"]
+const IDS=["silk_wave","corona_fault","tide_wave"]
 const PROFILES={
 	"silk_wave":{"visual_class":"ribbon_wave","reach":1520.,"half":.63,"cap":28,"half_width":7.,"color":Color("9bf4df"),"secondary":Color("ed93ff"),"detail":"双翼错峰铺出青紫流带。整条折脊随惯性前行和摆动，实际扫到的舰体才受伤"},
 	"corona_fault":{"visual_class":"pressure_front","reach":1640.,"half":PI,"cap":32,"half_width":9.,"color":Color("ffcb79"),"secondary":Color("ff78b4"),"detail":"金粉月牙波面从发射点分段外扩，波脊扩宽而段间留缝。暂留的内圈余波只显示实际走过的轮廓"},
+	"tide_wave":{"visual_class":"ribbon_wave","reach":900.,"half":.24,"cap":16,"half_width":5.,"color":Color("71dcff"),"secondary":Color("a5f4ec"),"detail":"机头依次推出左右两道短弧波脊，边飞边展开并轻微摆动，只有波脊经过的舰体才会受伤"},
 }
 const FRONT_POINTS=13
 const SAMPLE_INTERVAL=.048
@@ -17,6 +18,8 @@ static func setup(b: Dictionary,index: int,count: int,forward: Vector2,origin: V
 	var wing=-1. if index%2==0 else 1.
 	var pair=index/2
 	var axis: Vector2
+	var cruise_scale=1.14
+	var muzzle_speed=.66
 	if kind=="silk_wave":
 		var opening=.19+.10*sin(time*2.4+pair*.56)+grain*.06
 		axis=forward.rotated(wing*opening)
@@ -24,6 +27,20 @@ static func setup(b: Dictionary,index: int,count: int,forward: Vector2,origin: V
 		b.wave_span=86.+12.*grain
 		b.curve_rate=wing*(.15+.06*grain)
 		b.launch_delay=minf(.52,pair*.055+absf(grain)*.02)
+		cruise_scale=1.04
+		muzzle_speed=.78
+	elif kind=="tide_wave":
+		var pairs=ceili(float(count)*.5)
+		var fraction=float(pair)/maxf(1.,pairs-1)
+		var offset_side=0. if count==1 else wing
+		axis=forward.rotated(offset_side*(.064+.061*fraction)+grain*.018)
+		b.at=origin+forward*27.+forward.orthogonal()*offset_side*(17.+14.*fraction)
+		b.wave_span=49.+4.*grain
+		b.curve_rate=wing*(.072+.057*grain)
+		var delivery=minf(.42,.105*(count-1))
+		b.launch_delay=delivery*float(index)/maxf(1.,count-1)
+		cruise_scale=1.
+		muzzle_speed=.84
 	else:
 		var band=index/10
 		var sector=index%10
@@ -33,8 +50,8 @@ static func setup(b: Dictionary,index: int,count: int,forward: Vector2,origin: V
 		b.wave_span=minf(.61,TAU/ring_count*.44)
 		b.curve_rate=(.045+grain*.028)*(1. if band%2==0 else -1.)
 		b.launch_delay=minf(.52,band*.132+sector*.009+absf(grain)*.025)
-	var cruise=Vector2(b.v).length()*(1.04 if kind=="silk_wave" else 1.14)
-	b.v=axis*cruise*(.78 if kind=="silk_wave" else .66)
+	var cruise=Vector2(b.v).length()*cruise_scale
+	b.v=axis*cruise*muzzle_speed
 	b.flight_axis=axis
 	b.flight_cruise=cruise
 	b.wave_heading=axis.angle()
@@ -54,15 +71,20 @@ static func front(b: Dictionary,at: Vector2,scale: float=1.) -> PackedVector2Arr
 	var span=float(b.wave_span)
 	var distance=float(b.travelled)
 	var radius=maxf(42.,distance+48.)
-	var silk=str(b.kind)=="silk_wave"
+	var kind=str(b.kind)
 	var unfurl=lerpf(.56,1.,smoothstep(0.,.32,age))
 	var aperture=minf(span,(90.+distance*.12)/radius)
 	for i in range(FRONT_POINTS):
 		var t=2.*i/(FRONT_POINTS-1)-1.
-		if silk:
+		if kind=="silk_wave":
 			var ripple=(sin(t*3.4+phase-age*7.)-sin(phase-age*7.))*16.
 			var curl=pow(absf(t),2.)*-34.+ripple
 			points.append(at+(side*t*span*unfurl+direction*curl*unfurl)*scale)
+		elif kind=="tide_wave":
+			var opening=lerpf(.24,1.,smoothstep(0.,.23,age))
+			var ripple=sin(t*PI)*sin(phase-age*8.)*7.
+			var curl=-17.*t*t+ripple
+			points.append(at+(side*t*span+direction*curl)*opening*scale)
 		else:
 			var bulge=sin(t*6.+phase-age*5.)*5.*t
 			var spoke=direction.rotated(t*aperture)*(radius+bulge)

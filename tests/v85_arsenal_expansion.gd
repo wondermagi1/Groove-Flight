@@ -1,11 +1,12 @@
 extends "res://tests/v65_expedition_review.gd"
 
 const NEW_IDS=["rail_rift","missile_skein","nova_tide","orbit_shear","laser_gate","arc_relay"]
+const V85_LEGACY_IDS=preload("res://scripts/v70_weapon_materials.gd").IDS
 
 func verify_catalogue() -> void:
 	var classes={}
 	for row in game.C.playable_weapons():
-		if str(row.id) in game.C.WAVES.IDS:continue
+		if str(row.id) not in V85_LEGACY_IDS and str(row.id) not in NEW_IDS:continue
 		classes[row.visual_class]=int(classes.get(row.visual_class,0))+1
 	check(classes=={"feather_projectile":16,"missile_shell":2,"energy_orb":2,"orbital_guard":2,"laser_beam":4,"electric_arc":4},"Thirty original active weapons across six classes")
 	for id in NEW_IDS:
@@ -125,7 +126,8 @@ func verify_codex() -> void:
 	var codex=game.weapon_codex_overlay
 	check(codex.cards.get_child_count()==game.C.playable_weapons().size(),"Main codex shows all active weapons")
 	codex.class_filter.select(2);codex.refresh_cards()
-	check(codex.cards.get_child_count()==2 and codex.selected_id=="missile","Class filter updates the selected detail")
+	var missiles=game.C.playable_weapons().filter(func(row):return row.visual_class=="missile_shell")
+	check(codex.cards.get_child_count()==missiles.size() and codex.selected_id=="missile","Class filter updates the selected detail")
 	codex.charge_filter.select(3);codex.refresh_cards()
 	check(codex.cards.get_child_count()==1 and codex.selected_id=="missile_skein","Class and charge filters combine")
 	codex.charge_filter.select(5);codex.refresh_cards()

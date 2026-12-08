@@ -12,7 +12,7 @@ V92.2 将这批旧武器固定在 V70 材质。名单在 [v70_weapon_materials.g
 
 ## 已实现的基础
 
-32 种现役武器。16 种羽状实弹、2 种导弹、2 种能量弹、2 种环绕弹、4 种激光、4 种电链、1 种流带、1 种波面。生产目录为 `scripts/arsenal_catalog.gd`，实际发射、运动和绘制在 `main.gd`、`weapon_emission.gd`、`weapon_visuals.gd`、`weapon_render.gd`。大范围编排由 `salvo_patterns.gd` 定义，真激光和电链由 `energy_arsenal.gd` 处理，可变形波脊由 `wave_weapons.gd` 处理。[V87 波形规则](V87_DEFORMING_WAVE_WEAPONS.md)
+38 种现役武器。17 种羽状实弹、3 种导弹、2 种能量弹、2 种环绕弹、5 种激光、5 种电链、2 种流带、1 种波面、1 种回旋刃。生产目录为 `scripts/arsenal_catalog.gd`，实际发射、运动和绘制在 `main.gd`、`weapon_emission.gd`、`weapon_visuals.gd`、`weapon_render.gd`。个别武器的出膛与回旋规则在 `salvo_patterns.gd`，激光和电链由 `energy_arsenal.gd` 处理，可变形波脊由 `wave_weapons.gd` 处理。[V87 波形规则](V87_DEFORMING_WAVE_WEAPONS.md) · [V92.5 普通武器](V92_5_COMMON_ARSENAL.md)
 
 | 项目 | 开发约定 |
 | --- | --- |

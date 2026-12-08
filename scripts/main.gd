@@ -1623,7 +1623,8 @@ func fire_weapon(trigger: Dictionary) -> void:
 	var wave=kind in WAVES.IDS
 	if not wave:fx.volley(origin,direction,color,family,count)
 	if wave:
-		fx.ring(origin,Color(color,.68),52. if kind=="silk_wave" else 76.,.27)
+		var ring_size=40. if kind=="tide_wave" else (52. if kind=="silk_wave" else 76.)
+		fx.ring(origin,Color(color,.68),ring_size,.27)
 	elif prism_cross:
 		fx.ring(origin,Color("f0f6ff"),22.,.16)
 		for arm in range(4):
@@ -1845,8 +1846,11 @@ func update_bullets(frame_delta: float) -> void:
 				bullet.orbit_angle+=delta*orbit_speed*.012
 				at=player+Vector2.from_angle(float(bullet.orbit_angle))*(70.+orbit_speed*.2)
 			bullet.v=(at-bullet.at)/maxf(.001,delta)
-		elif family=="boomerang" and bullet.age>float(bullet.get("total_life",2))*.48:
-			bullet.v=bullet.v.lerp((player-bullet.at).normalized()*float(bullet.get("original_speed",640))*1.4,minf(1.,delta*7.))
+		elif family=="boomerang":
+			if bullet.has("return_at"):
+				travel_offset+=SALVOS.steer_return(bullet,player,delta)
+			elif bullet.age>float(bullet.get("total_life",2))*.48:
+				bullet.v=bullet.v.lerp((player-bullet.at).normalized()*float(bullet.get("original_speed",640))*1.4,minf(1.,delta*7.))
 		elif family=="mine": bullet.v*=exp(-delta*2.8)
 		if float(bullet.get("homing",0))>0 and not bullet.has("wind_burst_start") and float(bullet.age)>=float(bullet.get("homing_after",0.)):
 			var target: Dictionary=by_id.get(int(bullet.target),{})
@@ -1854,6 +1858,11 @@ func update_bullets(frame_delta: float) -> void:
 			if not target.is_empty(): bullet.v=(bullet.v.normalized().lerp((target.at-bullet.at).normalized(),minf(1,delta*float(bullet.homing)))).normalized()*maxf(.01,bullet.v.length())
 		var previous: Vector2=bullet.at; var proposed: Vector2=previous+bullet.v*delta+travel_offset
 		var range_ended=false
+		if bool(bullet.get("returning",false)) and not bullet.has("wind_burst_start"):
+			var catch_point=Geometry2D.get_closest_point_to_segment(player,previous,proposed)
+			if catch_point.distance_squared_to(player)<=34.*34.:
+				proposed=catch_point
+				range_ended=true
 		if standard:
 			if family=="orbit":
 				range_ended=float(bullet.age)>=float(bullet.total_life)

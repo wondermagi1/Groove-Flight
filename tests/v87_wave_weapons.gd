@@ -1,16 +1,19 @@
 extends "res://tests/v85_arsenal_expansion.gd"
 
+const V87_IDS=["silk_wave","corona_fault"]
+
 func verify_wave_catalogue() -> void:
-	check(game.C.playable_weapons().size()==32,"Both wave weapons are active and selectable")
+	var active_ids=game.C.playable_weapons().map(func(row):return row.id)
+	check(V87_IDS.all(func(id):return id in active_ids),"Both original wave weapons are active and selectable")
 	var rng=RandomNumberGenerator.new();rng.seed=87
 	for planet in [0,-1]:
 		var seen={}
 		for i in range(70):
 			var offers=game.loadout.make_shop(rng,2,[],3,3,1.,"",planet)
 			for offer in offers.slice(0,3):
-				if offer.id in game.WAVES.IDS:seen[offer.id]=true
+				if offer.id in V87_IDS:seen[offer.id]=true
 		check(seen.size()==2,"Both waves can be purchased in this shop mode")
-	for id in game.WAVES.IDS:
+	for id in V87_IDS:
 		var row=game.C.item(id)
 		var low=measure_salvo(id,.50)
 		var full=measure_salvo(id,1.)
@@ -65,7 +68,7 @@ func verify_retirement(id: String) -> void:
 
 func verify_batches() -> void:
 	var region=Rect2(-3000.,-3000.,6000.,6000.)
-	for id in game.WAVES.IDS:
+	for id in V87_IDS:
 		var uid=combat_fixture(id)
 		game.fire_weapon(game.loadout.item_stats(uid,8))
 		check(game.bullets[0].launch_delay==0. and float(game.bullets[1].launch_delay)>0.,"First front is immediate and subsequent fronts deploy independently: "+id)
@@ -109,11 +112,11 @@ func run() -> void:
 	game.set_process(false);game.set_physics_process(false);game.fx.set_process(false)
 	game.is_preview=false;game.settings.master=0.;game.apply_audio()
 	start("mercury");verify_wave_catalogue()
-	for id in game.WAVES.IDS:
+	for id in V87_IDS:
 		verify_swept_front(id);verify_retirement(id)
 	verify_batches()
 	if DisplayServer.get_name()!="headless":
-		for id in game.WAVES.IDS:await capture_wave(id)
+		for id in V87_IDS:await capture_wave(id)
 	for player in game.find_children("*","AudioStreamPlayer",true,false):player.stop()
 	current_scene=null;game.queue_free()
 	await create_timer(.5).timeout

@@ -9,7 +9,10 @@ const PROFILES={
 	"laser_fan":{"label":"扇形脉冲","reach":1500.,"width":5.5,"duration":.24,"deployment":0.,"refractions":1,"detail":"机头展开扇形脉冲激光，按实际光束和穿透顺序命中"},
 	"laser_crown":{"label":"环形分段扫射","reach":2200.,"width":9.,"duration":.34,"deployment":.42,"refractions":2,"detail":"在发射点向四周分段旋转扫射，后续光束在各自出现时才结算伤害"},
 	"laser_gate":{"label":"双翼交叉光闸","reach":1750.,"width":6.4,"duration":.28,"deployment":.32,"refractions":1,"detail":"两翼成对依次开启交叉光闸，每组光束在自身出现时结算命中、穿透和折射"},
-	"arc_relay":{"label":"远距接力","reach":1540.,"hop":650.,"width":6.,"duration":.26,"propagation":.045,"travel_speed":5200.,"attenuation":.92,"detail":"跨过较宽的敌群空隙，距离越远传导越迟；每向后传一段保留92%伤害"}}
+	"arc_relay":{"label":"远距接力","reach":1540.,"hop":650.,"width":6.,"duration":.26,"propagation":.045,"travel_speed":5200.,"attenuation":.92,"detail":"跨过较宽的敌群空隙，距离越远传导越迟；每向后传一段保留92%伤害"},
+	"sweep_laser":{"label":"错峰双线","reach":1020.,"width":4.5,"duration":.17,"deployment":.26,"refractions":0,"detail":"左右机翼错拍发出向中路交会的窄束，每束出现时分别结算命中"},
+	"fork_arc":{"label":"近距分汊","reach":820.,"hop":245.,"width":4.6,"duration":.19,"propagation":.075,"attenuation":.85,"detail":"从两名最近目标依次引出短电弧，首跳各分向邻近目标；每次齐射同一目标只受击一次"},
+}
 const CELL=256.
 var jobs: Array=[]
 var visuals: Array=[]
@@ -46,6 +49,16 @@ static func rays(kind: String,origin: Vector2,direction: Vector2,count: int,spre
 			result.append({"a":start,"axis":(focus-start).normalized(),"delay":minf(deployment,pair*.055)})
 			continue
 		var t=float(index)/maxf(1.,count-1)
+		if kind=="sweep_laser":
+			var pair=floori(float(index)*.5)
+			var pairs=ceili(float(count)*.5)
+			var fraction=float(pair)/maxf(1.,pairs-1)
+			var wing=0. if count==1 else (-1. if index%2==0 else 1.)
+			var start=origin+direction.orthogonal()*wing*(16.+26.*fraction)
+			# Keep the first pair close to the aimed target; extra pairs sweep wider.
+			var axis=direction.rotated(wing*(.031-.11*fraction))
+			result.append({"a":start,"axis":axis,"delay":t*minf(deployment,.105*(count-1))})
+			continue
 		var angle=direction.angle()+((t-.5)*spread if kind!="laser_crown" else index*TAU/count+sin(time*.7)*.12)
 		var offset=direction.orthogonal()*((float(index%5)-2.)*3. if kind=="laser_fan" else 0.)
 		var start=EMISSION.beam_origin(origin,direction,index,count) if kind=="beam" else origin+offset
@@ -96,7 +109,7 @@ func fire(game,trigger: Dictionary,context: Dictionary,origin: Vector2,direction
 	var kind=str(trigger.kind); var profile=profile_for(kind,count); var now=float(game.music.timeline)
 	var cast={"game":game,"kind":kind,"profile":profile,"context":context,"origin":origin,"reach":reach,"damage":damage,"pierce":int(trigger.get("pierce",0)),"refractions":clampi(int(trigger.get("refractions",0)),0,64),"color":color,"outcomes":{},"taken":{},"visited":{},"hops":clampi(int(trigger.get("chain_count",3)),1,32),"scheduled":0,"direction":direction}
 	cast.v70_material=kind in V70.IDS
-	game.fx.ring(origin,color,35. if kind in ["arc_bough","laser_fan"] else 66.,.22)
+	game.fx.ring(origin,color,35. if kind in ["arc_bough","laser_fan","sweep_laser","fork_arc"] else 66.,.22)
 	if str(trigger.family)=="beam":
 		var geometry=rays(kind,origin,direction,count,float(trigger.get("spread",.8)),now)
 		for index in range(geometry.size()):
@@ -106,8 +119,10 @@ func fire(game,trigger: Dictionary,context: Dictionary,origin: Vector2,direction
 		var roots=game.enemies.filter(func(enemy):return float(enemy.hp)>0. and not cast.taken.has(int(enemy.uid)) and origin.distance_squared_to(enemy.at)<=reach*reach)
 		roots.sort_custom(func(a,b):return origin.distance_squared_to(a.at)<origin.distance_squared_to(b.at))
 		cast.hop=hop_range(kind,reach)
-		for index in range(mini(count,roots.size())):
+		var root_count=mini(count,roots.size())
+		for index in range(root_count):
 			var delay=minf(.22,index*.039) if kind=="arc_relay" else 0.
+			if kind=="fork_arc": delay=float(index)*minf(.05,.18/maxf(1.,root_count-1))
 			_edge(cast,roots[index],-1,1,-1,now+delay)
 	step(game,now)
 
@@ -172,7 +187,8 @@ func step(game,now: float) -> void:
 		game.hurt_enemy(enemy,float(cast.damage)*pow(attenuation,depth-1),str(cast.kind),cast.context,true,cast.color,a)
 		var killed=float(enemy.hp)<=0.
 		if depth>=int(cast.hops): _close(cast,job,b,now); continue
-		var branches=3 if killed else (2 if str(cast.kind)=="arc_bough" else 1)
+		var splits_on_hit=str(cast.kind)=="arc_bough" or (str(cast.kind)=="fork_arc" and depth==1)
+		var branches=3 if killed else (2 if splits_on_hit else 1)
 		var selected: Array=[]
 		for branch in range(branches):
 			var target=_loop_next(grid,b,cast,job) if str(cast.kind)=="chain_loop" and not killed else _candidate(grid,b,cast.taken,float(cast.hop))

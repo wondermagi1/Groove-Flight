@@ -15,7 +15,10 @@ const PROFILES={
 	"rail_rift":{"label":"交叉羽弹","reach":1740.,"exact_reach":true,"half":.43,"detail":"两侧羽弹错峰向内交会，越过中心后分开；各弹按自身速度和受力留下弧形尾迹"},
 	"missile_skein":{"label":"双翼延迟跟踪","reach":1720.,"exact_reach":true,"half":.62,"detail":"导弹从两翼向外错峰抛出，短暂加速后才向敌机转弯，接触后爆破"},
 	"nova_tide":{"label":"双重反向潮环","reach":1880.,"exact_reach":true,"detail":"两层反向弯转的能量潮环覆盖四周；内圈先发且较慢，外圈随后高速扩散"},
-	"orbit_shear":{"label":"交错椭圆护刃","reach":0.,"inner":119.,"outer":207.,"detail":"两道方向相反的椭圆护刃展开后随战机惯性移动，适合切过近身敌群"}
+	"orbit_shear":{"label":"交错椭圆护刃","reach":0.,"inner":119.,"outer":207.,"detail":"两道方向相反的椭圆护刃展开后随战机惯性移动，适合切过近身敌群"},
+	"needle_braid":{"label":"三列织针","reach":1090.,"exact_reach":true,"half":.30,"detail":"三列羽弹轮流出膛，左右弹列沿弧线汇入中路，适合补齐步调短的连射"},
+	"rebound_disc":{"label":"弧线回收","reach":1220.,"exact_reach":true,"half":.58,"preview_reach":510.,"detail":"光刃向两侧飞出后回收至战机，去程和回程各自扫掠，同一枚光刃只命中同一架敌机一次"},
+	"split_comet":{"label":"快慢两梢","reach":1220.,"exact_reach":true,"half":.59,"detail":"第一枚早转向、第二枚绕开更宽角度再追踪；命中触发小范围爆破"}
 }
 static func _rotate(b: Dictionary,angle: float,guide: bool=true) -> void:
 	b.v=Vector2(b.v).rotated(angle);b.flight_axis=Vector2(b.flight_axis).rotated(angle)
@@ -34,8 +37,10 @@ static func coverage(kind: String,forward: Vector2,count: int,reach: float) -> A
 		var half=deg_to_rad(22. if kind=="recorded_heavy" else (70. if kind in ["stern_fan","dawn_fan"] else 52.))
 		if kind=="weave_cross":axes=[Vector2.UP,Vector2.RIGHT,Vector2.DOWN,Vector2.LEFT];half=.32
 		if kind=="scatter_prism":axes=[Vector2(-1,-1).normalized(),Vector2(1,-1).normalized(),Vector2(-1,1).normalized(),Vector2(1,1).normalized()];half=.82
-		half=float(PROFILES.get(kind,{}).get("half",half))
-		for axis in axes:result.append({"circle":false,"axis":axis,"half":half,"radius":reach})
+		var profile: Dictionary=PROFILES.get(kind,{})
+		half=float(profile.get("half",half))
+		var extent=minf(reach,float(profile.get("preview_reach",reach)))
+		for axis in axes:result.append({"circle":false,"axis":axis,"half":half,"radius":extent})
 	return result
 static func apply(b: Dictionary,kind: String,index: int,count: int,forward: Vector2,origin: Vector2,time: float) -> void:
 	if not PROFILES.has(kind):return
@@ -138,5 +143,52 @@ static func apply(b: Dictionary,kind: String,index: int,count: int,forward: Vect
 		b.at=origin+(Vector2.from_angle(float(b.orbit_angle))*Vector2(1.,float(b.orbit_flatten))).rotated(float(b.orbit_tilt))*float(b.orbit_radius)
 		b.launch_delay=ring*.08+float(rank)/maxf(1.,ring_count-1)*.15+absf(grain)*.02
 		if ring==1:b.color=Color(b.color).lerp(Color("ffb4a4"),.53)
+	elif kind=="needle_braid":
+		var strand=[0.,-1.,1.][index%3]
+		var grain=sin(float(b.flight_phase))
+		var axis=forward.rotated(strand*.13+grain*.045)
+		b.at=origin+forward*25.+right*(strand*22.+grain*3.)
+		b.v=axis*Vector2(b.v).length()
+		b.flight_axis=axis
+		b.curve_rate=-strand*(.55+absf(grain)*.12)
+		b.launch_delay=minf(.42,float(index)*.021+absf(grain)*.012)
+		b.color=Color(b.color).lerp(Color("f4ffc1"),.26 if strand==0. else 0.)
+	elif kind=="rebound_disc":
+		var wing=1. if index%2==0 else -1.
+		var grain=sin(float(b.flight_phase))
+		var axis=forward.rotated(wing*(.39+grain*.10))
+		b.at=origin+forward*20.+right*(wing*27.+grain*3.)
+		b.v=axis*Vector2(b.v).length()
+		b.flight_axis=axis
+		b.curve_rate=wing*(.44+grain*.12)
+		b.return_at=.40+grain*.05
+		b.launch_delay=minf(.36,float(index)*.041+absf(grain)*.012)
+	elif kind=="split_comet":
+		var wide=index%2==1
+		var parity=int(floorf(time/.75))+index/2
+		var wing=1. if (parity+(1 if wide else 0))%2==0 else -1.
+		var grain=sin(float(b.flight_phase))
+		var axis=forward.rotated(wing*(.46 if wide else .15)+grain*.036)
+		var cruise=Vector2(b.v).length()
+		b.at=origin+forward*22.+right*(wing*24.+grain*3.)
+		b.v=axis*cruise*(.75 if wide else .92)
+		b.flight_axis=axis
+		b.flight_cruise=cruise*(1.15 if wide else 1.03)
+		b.homing_after=(.38 if wide else .10)+absf(grain)*.035
+		b.launch_delay=minf(.42,float(index/2)*.055+(.10 if wide else 0.))
+		if wide:b.color=Color(b.color).lerp(Color("ff7c88"),.62)
 	# A new sampled path starts at the true new muzzle,not the archived origin.
 	b.trail_points=[Vector2(b.at)];b.trail_clock=0.
+
+static func steer_return(b: Dictionary,player: Vector2,delta: float) -> Vector2:
+	var turning_at=maxf(.72,float(b.return_at)) if b.has("kaleido_center") else float(b.return_at)
+	if float(b.age)<turning_at or b.has("wind_burst_start"):return Vector2.ZERO
+	b.returning=true
+	b.curve_rate=0.
+	var before=Vector2(b.v)
+	var toward=player-Vector2(b.at)
+	var turn_rate=6.2/sqrt(float(b.flight_mass))
+	var turn=clampf(before.angle_to(toward),-turn_rate*delta,turn_rate*delta)
+	b.v=before.rotated(turn)
+	b.flight_axis=Vector2(b.v).normalized()
+	return -(Vector2(b.v)-before)*.5*delta

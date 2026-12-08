@@ -3,10 +3,10 @@ extends RefCounted
 const FIELDS=preload("res://scripts/projectile_fields.gd")
 const WAVES=preload("res://scripts/wave_weapons.gd")
 const PALETTE=[Color("ffe98a"),Color("8effb5"),Color("57eaff"),Color("b99aff"),Color("ff8bd7"),Color("ffba79")]
-const STANDARD_IDS=["pulse","scatter","rail","pulse_needle","rail_horizon","recorded_heavy","gilded_helix","weave_cross","stern_fan","scatter_prism","beam_split","dawn_fan","tidal_weave","firefly_rain","kaleidoscope","rail_rift"]
+const STANDARD_IDS=["pulse","scatter","rail","pulse_needle","rail_horizon","recorded_heavy","gilded_helix","weave_cross","stern_fan","scatter_prism","beam_split","dawn_fan","tidal_weave","firefly_rain","kaleidoscope","rail_rift","needle_braid"]
 const ORBIT_IDS=["crown_orbit","orbit_shear"]
-const MISSILE_IDS=["missile","missile_skein"]
-const MOVING_IDS=STANDARD_IDS+MISSILE_IDS+ORBIT_IDS+["nova","nova_tide"]+WAVES.IDS
+const MISSILE_IDS=["missile","missile_skein","split_comet"]
+const MOVING_IDS=STANDARD_IDS+MISSILE_IDS+ORBIT_IDS+["nova","nova_tide","rebound_disc"]+WAVES.IDS
 # Preserve the chosen gold-helix material across all feather projectiles.
 const STANDARD={"style":1,"size":Vector2(48,16),"tail":165.,"width":3.2,"variant":.92,"trail_alpha":.36}
 const RANGE_FADE_SECONDS=1.5
@@ -41,7 +41,12 @@ const PROFILES={
 	"nova_tide":{"size":Vector2(29,24),"tail":150.,"width":2.9,"trail_alpha":.38,"color":Color("527fff")},
 	"orbit_shear":{"style":7,"size":Vector2(44,34),"tail":110.,"width":3.1,"trail_alpha":.40,"color":Color("ff728e")},
 	"laser_gate":{"color":Color("ffae56")},
-	"arc_relay":{"color":Color("bdff71")}
+	"arc_relay":{"color":Color("bdff71")},
+	"needle_braid":{"color":Color("a0ff94")},
+	"rebound_disc":{"size":Vector2(42,31),"tail":124.,"width":2.6,"trail_alpha":.43,"color":Color("f4a5ff")},
+	"split_comet":{"size":Vector2(44,15),"tail":175.,"width":3.,"color":Color("ffbb69")},
+	"sweep_laser":{"color":Color("a0dcff")},
+	"fork_arc":{"color":Color("e0a2ff")}
 }
 
 static func profile(id: String) -> Dictionary:

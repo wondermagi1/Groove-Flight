@@ -56,6 +56,7 @@ static func _barrel(canvas: CanvasItem,at: Vector2,length_value: float,width: fl
 
 static func _weapon(canvas: CanvasItem,data: Dictionary,accent: Color,alpha: float) -> void:
 	var id: String=str(data.id)
+	if _draw_arsenal_variant(canvas,id,accent):return
 	if id in C.WAVES.IDS:
 		var secondary=Color(C.WAVES.PROFILES[id].secondary,alpha)
 		_plate(canvas,Vector2(-34,-16),Vector2(32,32),accent)
@@ -242,6 +243,84 @@ static func _weapon(canvas: CanvasItem,data: Dictionary,accent: Color,alpha: flo
 			for y in [-24,15]:
 				_plate(canvas,Vector2(-32,y),Vector2(18,9),accent)
 				canvas.draw_rect(Rect2(-34,y+2,5,5),accent)
+
+static func _draw_arsenal_variant(canvas: CanvasItem,id: String,accent: Color) -> bool:
+	var alpha := accent.a
+	var highlight := accent.lightened(.58)
+	match id:
+		"needle_braid":
+			_plate(canvas,Vector2(-38,-15),Vector2(35,30),accent)
+			canvas.draw_rect(Rect2(-46,-6,12,12),Color(EDGE,alpha))
+			for lane in range(3):
+				var y := (lane-1)*10.
+				var end := 32. if lane==1 else 20.
+				_barrel(canvas,Vector2(-10,y-3.),end+10.,6.,accent)
+				_poly(canvas,[Vector2(end+3.,y-2.6),Vector2(end+14.,y),Vector2(end+3.,y+2.6)],highlight)
+			canvas.draw_line(Vector2(-27,-7),Vector2(-16,7),highlight,3.,true)
+			canvas.draw_line(Vector2(-27,7),Vector2(-16,-7),accent,3.,true)
+		"rebound_disc":
+			var center := Vector2(9,0)
+			canvas.draw_circle(center+Vector2(2,3),22.,Color(DARK,alpha),true,-1.,true)
+			canvas.draw_arc(center,20.,-2.12,2.12,28,Color(STEEL,alpha),12.,true)
+			canvas.draw_arc(center,24.,-1.88,1.88,28,highlight,4.,true)
+			canvas.draw_arc(center,16.,-1.58,1.58,28,accent,2.8,true)
+			_poly(canvas,[Vector2(-7,-23),Vector2(1,-24),Vector2(2,-14),Vector2(-15,-13)],Color(LIGHT,alpha))
+			_poly(canvas,[Vector2(-7,23),Vector2(1,24),Vector2(2,14),Vector2(-15,13)],Color(STEEL,alpha))
+			canvas.draw_circle(center,7.,Color(EDGE,alpha),true,-1.,true)
+			canvas.draw_circle(center,3.,highlight,true,-1.,true)
+			var return_path := PackedVector2Array([Vector2(19,-28),Vector2(-8,-27),Vector2(-24,-17),Vector2(-29,0),Vector2(-24,12)])
+			canvas.draw_polyline(return_path,accent,3.2,true)
+			_poly(canvas,[Vector2(-32,9),Vector2(-21,16),Vector2(-20,4)],highlight)
+		"split_comet":
+			var upper := PackedVector2Array([Vector2(-5,0),Vector2(8,-2),Vector2(23,-13),Vector2(36,-16)])
+			var lower := PackedVector2Array([Vector2(-5,0),Vector2(8,2),Vector2(23,13),Vector2(36,16)])
+			canvas.draw_polyline(upper,Color(accent,.34*alpha),7.,true)
+			canvas.draw_polyline(lower,Color(accent,.34*alpha),7.,true)
+			canvas.draw_polyline(upper,accent,2.2,true)
+			canvas.draw_polyline(lower,accent,2.2,true)
+			_rocket(canvas,Vector2(-18,0),accent,.75)
+			_rocket(canvas,Vector2(30,-16),highlight,.44)
+			_rocket(canvas,Vector2(30,16),highlight,.44)
+		"sweep_laser":
+			for side in [-1.,1.]:
+				var origin := Vector2(-10,side*9.)
+				var tip := Vector2(44,side*22.)
+				var normal := origin.direction_to(tip).orthogonal()
+				_poly(canvas,[origin-normal*4.,tip-normal*6.,tip+normal*6.,origin+normal*4.],Color(accent,.29*alpha))
+				canvas.draw_line(origin,tip,accent,3.6,true)
+				canvas.draw_line(origin,tip-normal,highlight,1.5,true)
+			_plate(canvas,Vector2(-41,-17),Vector2(34,34),accent)
+			_poly(canvas,[Vector2(-27,-16),Vector2(-9,-13),Vector2(3,0),Vector2(-9,13),Vector2(-27,16)],Color(EDGE,alpha))
+			_poly(canvas,[Vector2(-16,-10),Vector2(-5,-8),Vector2(1,0),Vector2(-5,8),Vector2(-16,10),Vector2(-21,0)],accent)
+			canvas.draw_line(Vector2(-16,-7),Vector2(-7,0),highlight,2.,true)
+			canvas.draw_line(Vector2(-7,0),Vector2(-16,7),highlight,2.,true)
+		"fork_arc":
+			var fork := Vector2(0,-1)
+			var stem := PackedVector2Array([Vector2(-35,6),Vector2(-21,-6),Vector2(-14,6),fork])
+			var upper := PackedVector2Array([fork,Vector2(8,-17),Vector2(18,-11),Vector2(36,-23)])
+			var lower := PackedVector2Array([fork,Vector2(14,8),Vector2(19,4),Vector2(37,19)])
+			for path in [stem,upper,lower]:
+				canvas.draw_polyline(path,Color(accent,.30*alpha),8.,true)
+				canvas.draw_polyline(path,highlight,2.6,true)
+			_plate(canvas,Vector2(-41,-4),Vector2(18,20),accent)
+			for point in [fork,upper[-1],lower[-1]]:
+				canvas.draw_circle(point,5.,Color(EDGE,alpha),true,-1.,true)
+				canvas.draw_circle(point,2.9,highlight,true,-1.,true)
+		"tide_wave":
+			for crest in range(2):
+				var trace := PackedVector2Array()
+				for sample in range(17):
+					var t := sample/16.
+					trace.append(Vector2(12.+crest*19.+sin(t*TAU)*8.,lerpf(-23.,23.,t)))
+				canvas.draw_polyline(trace,Color(accent,.28*alpha),10.,true)
+				canvas.draw_polyline(trace,highlight if crest==1 else accent,3.6,true)
+			_plate(canvas,Vector2(-39,-14),Vector2(25,28),accent)
+			_poly(canvas,[Vector2(-18,-15),Vector2(-6,-20),Vector2(-6,20),Vector2(-18,15)],Color(EDGE,alpha))
+			canvas.draw_line(Vector2(-7,-16),Vector2(-7,16),accent,3.8,true)
+			canvas.draw_line(Vector2(-30,-7),Vector2(-22,-2),highlight,2.1,true)
+		_:
+			return false
+	return true
 
 static func _rocket(canvas: CanvasItem,at: Vector2,accent: Color,size_value: float) -> void:
 	var points: Array=[]

@@ -18,7 +18,8 @@ const ENERGY=preload("res://scripts/energy_arsenal.gd")
 const SALVOS=preload("res://scripts/salvo_patterns.gd")
 const EMISSION=preload("res://scripts/weapon_emission.gd")
 const WAVES=preload("res://scripts/wave_weapons.gd")
-const ACTIVE_WEAPON_IDS=["pulse","scatter","beam","missile","nova","chain","rail","pulse_needle","scatter_prism","beam_split","rail_horizon","recorded_heavy","gilded_helix","weave_cross","crown_orbit","stern_fan","dawn_fan","tidal_weave","firefly_rain","kaleidoscope","arc_bough","chain_loop","laser_fan","laser_crown","rail_rift","missile_skein","nova_tide","orbit_shear","laser_gate","arc_relay"]+WAVES.IDS
+const ACTIVE_WEAPON_IDS=["pulse","scatter","beam","missile","nova","chain","rail","pulse_needle","scatter_prism","beam_split","rail_horizon","recorded_heavy","gilded_helix","weave_cross","crown_orbit","stern_fan","dawn_fan","tidal_weave","firefly_rain","kaleidoscope","arc_bough","chain_loop","laser_fan","laser_crown","rail_rift","missile_skein","nova_tide","orbit_shear","laser_gate","arc_relay","needle_braid","rebound_disc","split_comet","sweep_laser","fork_arc"]+WAVES.IDS
+const COMMON_VOLLEY_CAPS={"needle_braid":44,"rebound_disc":18,"split_comet":22,"sweep_laser":18,"fork_arc":12}
 ## Generated from audio/instruments/CHAMBER_PALETTE.json by build_chamber_instruments.py.
 const INSTRUMENTS={"pulse":"延音中音钢琴","scatter":"明亮延音钢琴","beam":"清晰弓头小提琴","missile":"温暖低音钢琴","nova":"圆润中音钢琴","chain":"柔和高音竖琴","rail":"厚弓大提琴","pulse_needle":"清亮高音钢琴","scatter_prism":"珠光钢琴","beam_split":"绵奏中提琴","rail_horizon":"深色低音钢琴","recorded_heavy":"厚实中低音钢琴","gilded_helix":"明亮三角钢琴","weave_cross":"轻巧断奏钢琴","crown_orbit":"通透竖琴","stern_fan":"温暖中音竖琴","dawn_fan":"柔亮高音钢琴","tidal_weave":"绵奏高音小提琴","firefly_rain":"绵长高音竖琴","kaleidoscope":"珠光高音三角钢琴","arc_bough":"清晰高音单簧管","chain_loop":"温暖低音单簧管","laser_fan":"轻巧高音长笛","laser_crown":"饱满中音长笛"}
 const INSTRUMENT_ROOTS={"pulse":60,"scatter":67,"beam":60,"missile":48,"nova":63,"chain":72,"rail":48,"pulse_needle":72,"scatter_prism":67,"beam_split":55,"rail_horizon":36,"recorded_heavy":43,"gilded_helix":60,"weave_cross":72,"crown_orbit":72,"stern_fan":60,"dawn_fan":67,"tidal_weave":67,"firefly_rain":75,"kaleidoscope":79,"arc_bough":67,"chain_loop":55,"laser_fan":72,"laser_crown":60}
@@ -137,7 +138,7 @@ static func _build() -> void:
 	for id in EXPEDITION_NEW_ITEMS:
 		_lookup[id].unique=true
 		_lookup[id].refinable=false
-	assert(_records.size()==272,"Arsenal catalogue size")
+	assert(_records.size()==278,"Arsenal catalogue size")
 
 static func _build_weapons() -> void:
 	# id, name, family, damage, count, speed, life, spread(rad), pierce,
@@ -197,7 +198,13 @@ static func _build_weapons() -> void:
 		["laser_gate","琥珀光闸","beam",11.,6,1850.,.8,.58,1,0.,0.,0,3,2,2,36,"sine",.2,.5,0,0.],
 		["arc_relay","极光长链","chain",18.,3,1700.,.8,0.,0,0.,0.,6,3,3,2,37,"sine",.2,.5,0,0.],
 		["silk_wave","流纱折幕","rail",7.4,4,820.,1.8,.54,4,0.,0.,0,2,2,1,29,"sine",.2,.5,0,0.],
-		["corona_fault","日冕裂潮","nova",6.8,9,650.,2.4,TAU,5,0.,0.,0,4,3,2,45,"sine",.2,.5,0,0.]
+		["corona_fault","日冕裂潮","nova",6.8,9,650.,2.4,TAU,5,0.,0.,0,4,3,2,45,"sine",.2,.5,0,0.],
+		["needle_braid","织针机炮","pulse",5.8,5,820.,1.,.24,0,0.,0.,0,1,1,0,15,"sine",.2,.5,0,0.],
+		["rebound_disc","返光回旋刃","boomerang",11.,2,580.,1.,.80,2,0.,0.,0,2,1,0,17,"sine",.2,.5,0,0.],
+		["split_comet","双梢导弹","missile",12.,2,525.,1.,.45,0,44.,3.6,0,2,2,0,19,"sine",.2,.5,0,0.],
+		["sweep_laser","掠光双线","beam",12.,2,1600.,1.,.46,0,0.,0.,0,2,2,0,17,"sine",.2,.5,0,0.],
+		["fork_arc","分汊电弧","chain",9.,2,1300.,1.,0.,0,0.,0.,3,2,1,0,18,"sine",.2,.5,0,0.],
+		["tide_wave","涌线波炮","rail",9.,2,670.,1.,.30,2,0.,0.,0,2,2,0,18,"sine",.2,.5,0,0.]
 	]
 	var recorded_voices={"recorded_crude":"rec_crude","recorded_ballistic":"rec_ballistic"}
 	var recorded_sources={
@@ -287,7 +294,8 @@ static func _build_weapons() -> void:
 			if data.get("salvo",{}).has("exact_reach"): data.life=float(data.salvo.reach)/float(data.speed)
 			if ENERGY.handles(str(data.id)): data.life=float(ENERGY.PROFILES[str(data.id)].reach)/float(data.speed)
 			data.visual=VISUALS.profile(str(data.id)).duplicate()
-			data.visual_class="feather_projectile" if str(data.id) in VISUALS.STANDARD_IDS else {"beam":"laser_beam","chain":"electric_arc","missile":"missile_shell","nova":"energy_orb","orbit":"orbital_guard","scatter":"laser_beam"}.get(str(data.family),str(data.family))
+			data.visual_class="feather_projectile" if str(data.id) in VISUALS.STANDARD_IDS else {"beam":"laser_beam","chain":"electric_arc","missile":"missile_shell","nova":"energy_orb","orbit":"orbital_guard","scatter":"laser_beam","boomerang":"returning_blade"}.get(str(data.family),str(data.family))
+			if COMMON_VOLLEY_CAPS.has(str(data.id)): data.volley_cap=COMMON_VOLLEY_CAPS[str(data.id)]
 			if str(data.id) in WAVES.IDS:
 				var wave: Dictionary=WAVES.PROFILES[str(data.id)]
 				data.visual_class=wave.visual_class
@@ -309,11 +317,13 @@ static func weapon_range_text(data: Dictionary,actual: Dictionary={}) -> String:
 	var reach=EMISSION.weapon_reach(float(stats.speed),float(stats.life))
 	if str(data.get("visual_class",""))=="electric_arc":
 		return "锁定 %d · 跳距 %d"%[roundi(reach),roundi(ENERGY.hop_range(kind,reach))]
+	if str(data.get("visual_class",""))=="returning_blade":
+		return "往返行程上限 %d"%roundi(reach)
 	if kind in WAVES.IDS:return "波脊行程 %d"%roundi(reach)
 	return "有效射程 %d"%roundi(reach)
 
 static func weapon_unit(data: Dictionary) -> String:
-	return {"laser_beam":"束","electric_arc":"条根链","ribbon_wave":"道流带","pressure_front":"段波面"}.get(str(data.get("visual_class","")),"发")
+	return {"laser_beam":"束","electric_arc":"条根链","ribbon_wave":"道流带","pressure_front":"段波面","returning_blade":"枚光刃"}.get(str(data.get("visual_class","")),"发")
 
 static func weapon_description(data: Dictionary) -> String:
 	var parts: Array[String]=["每%d小节在所在拍触发"%int(data.charge),"单发伤害%s × %d"%[_number(data.damage),int(data.count)],"弹速%s / 寿命%s秒"%[_number(data.speed),_number(data.life)]]

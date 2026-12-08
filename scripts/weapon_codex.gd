@@ -4,7 +4,7 @@ const UI=preload("res://scripts/ui_materials.gd")
 const DATA=preload("res://scripts/arsenal_catalog.gd")
 const ART=preload("res://scripts/item_art.gd")
 const LOADOUT=preload("res://scripts/arsenal_loadout.gd")
-const CLASSES={"feather_projectile":"羽状实弹","missile_shell":"导弹","energy_orb":"能量弹","orbital_guard":"环绕弹","laser_beam":"激光","electric_arc":"电链","ribbon_wave":"流带","pressure_front":"波面"}
+const CLASSES={"feather_projectile":"羽状实弹","missile_shell":"导弹","energy_orb":"能量弹","orbital_guard":"环绕弹","laser_beam":"激光","electric_arc":"电链","ribbon_wave":"流带","pressure_front":"波面","returning_blade":"回旋刃"}
 var game
 var selected_id="pulse"
 var cards: VBoxContainer
