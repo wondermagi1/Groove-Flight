@@ -1,4 +1,5 @@
 extends RefCounted
+signal mark_recorded(points: int,deadline: float)
 ## Combined earned/max points from all three lanes control the NEXT six seconds.
 const SECONDS=6.
 const PERFECT_POINTS=100
@@ -43,6 +44,7 @@ func record(track: int,judgement_end: float,points: int) -> void:
 	row.earned+=earned;row.possible+=PERFECT_POINTS;row.notes+=1
 	# Count resolved marks immediately, including the unfinished final window.
 	run_earned+=earned;run_possible+=PERFECT_POINTS
+	mark_recorded.emit(earned,judgement_end)
 func advance(now: float) -> void:
 	var target=maxi(0,floori(maxf(0.,now)/SECONDS))
 	while window<target:

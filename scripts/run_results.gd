@@ -196,6 +196,8 @@ func _damage(parent: Control) -> void:
 func _details(content: Control) -> void:
 	var details=_column(content,6)
 	if game.endless_run:
+		var events=game.endless_events
+		if events.attempted>0:_line(details,"随机事件完成 %d / %d    ·    事件星屑 +%d"%[events.completed,events.attempted,events.bonus_dust],17,UI.GOLD)
 		if not game.endless_rewards.mythic.is_empty():
 			_line(details,"神级装备  "+game.ENDLESS_REWARDS.title(game.endless_rewards.mythic),17,UI.GOLD)
 		if not game.endless_rewards.owned.is_empty():

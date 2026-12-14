@@ -324,6 +324,16 @@ static func draw_enemy(canvas: CanvasItem,at: Vector2,radius: float,angle: float
 			_hex(canvas,Vector2.ZERO,.94,INK)
 			_hex(canvas,Vector2.ZERO,.82,brass)
 			_hex(canvas,Vector2(.03,-.02),.64,dark)
+			# Six bevels and recessed vents follow the existing hexagonal hull.
+			for i in 6:
+				var a=Vector2.from_angle(i*TAU/6.)
+				var b=a.rotated(TAU/6.)
+				var tint=plate if i>=3 else brass
+				canvas.draw_colored_polygon(PackedVector2Array([a*.86,b*.86,(a+b)*.35]),tint)
+				canvas.draw_colored_polygon(PackedVector2Array([a*.86,(a+b)*.35,a*.63]),tint.darkened(.35))
+				canvas.draw_colored_polygon(PackedVector2Array([b*.86,(a+b)*.35,b*.63]),tint.darkened(.56))
+				canvas.draw_line(a*.64,a*.86,INK,.026)
+				canvas.draw_line(a.lerp(b,.27)*.82,a.lerp(b,.73)*.82,red,.054)
 			for i in range(4):
 				var axis=Vector2.from_angle(PI*.25+i*PI*.5)
 				var pod=axis*1.07
@@ -331,11 +341,15 @@ static func draw_enemy(canvas: CanvasItem,at: Vector2,radius: float,angle: float
 				_hex(canvas,pod,.25,plate,INK)
 				_hex(canvas,pod,.16,GLASS)
 				canvas.draw_line(axis*.67,axis*.89,red,.064,true)
-				canvas.draw_circle(pod,.057,Color("bcecff"))
+				_hex(canvas,pod,.105,Color("6695d6"))
+				canvas.draw_circle(pod,.063,Color("bcecff"))
+				canvas.draw_circle(pod-Vector2(.016,.023),.031,Color.WHITE)
 			_hex(canvas,Vector2.ZERO,.40,INK,plate)
 			_hex(canvas,Vector2(.025,-.03),.245,red)
 			_hex(canvas,Vector2(.025,-.03),.105,Color("ffe1ec"))
-			canvas.draw_arc(Vector2.ZERO,.50,-PI*.65,PI*.65,20,brass,.06,true)
+			for i in 6:
+				var start=i*TAU/6.+.09
+				canvas.draw_arc(Vector2.ZERO,.50,start,start+.81,7,plate if i%2 else red,.05)
 		"lance":
 			# Long-range interceptor: twin rails, a narrow reactor spine and
 			# forward prongs make its charged shot readable before firing.

@@ -56,7 +56,8 @@ static func player_safe(game,plan: Dictionary) -> bool:
 	if mission!=null and mission.enabled and mission.expedition:
 		if mission.reserves_target_birth(swept) or mission.reserves_target_birth(plan.rect):return false
 		if mission.planet in ["jupiter","saturn"] and (game.expedition.reserves_dock(swept) or game.expedition.reserves_dock(plan.rect)):return false
-	return Rect2(plan.rect).end.y<=game.player.y-PLAYER_CLEARANCE
+	# Endless can come from every side. The swept gap above still applies.
+	return bool(plan.get("endless_entry",false)) or Rect2(plan.rect).end.y<=game.player.y-PLAYER_CLEARANCE
 
 static func birth_grid(enemies: Array) -> Dictionary:
 	var grid: Dictionary={}

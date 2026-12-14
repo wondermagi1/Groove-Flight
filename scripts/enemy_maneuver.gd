@@ -79,6 +79,7 @@ static func scatter_step(enemy: Dictionary,time: float,from: Vector2=Vector2.INF
 static func target(enemy: Dictionary,time: float,player: Vector2,from: Vector2=Vector2.INF) -> Vector2:
 	if not enemy.has("maneuver"): return player
 	var route: Dictionary=enemy.maneuver
+	if route.has("endless_goal"):return route.endless_goal
 	if time<float(route.expansion_until):
 		route.phase="径向展开"; return route.expand_target
 	var at: Vector2=enemy.at if from==Vector2.INF else from

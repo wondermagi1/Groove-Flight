@@ -21,117 +21,172 @@ func _ready() -> void:
 		fleet.instance_count=CAPACITY; fleet.visible_instance_count=0
 		fleets[kind]=fleet; counts[kind]=0
 
-static func add_plate(vertices: PackedVector3Array,colors: PackedColorArray,uvs: PackedVector2Array,points: Array,color: Color) -> void:
-	var polygon=PackedVector2Array()
-	for p in points: polygon.append(Vector2(p[0],p[1]))
-	var triangles=Geometry2D.triangulate_polygon(polygon)
-	var base=color==CHASSIS
-	if base:
-		for index in triangles:
-			vertices.append(Vector3(polygon[index].x,polygon[index].y,0)); colors.append(Color.WHITE); uvs.append(Vector2(-1.,5.))
-		for i in range(polygon.size()):
-			var a=polygon[i]; var b=polygon[(i+1)%polygon.size()]
-			var normal=(b-a).orthogonal().angle()
-			for item in [[a,0.],[b,0.],[a,1.],[a,1.],[b,0.],[b,1.]]:
-				vertices.append(Vector3(item[0].x,item[0].y,0)); colors.append(Color("81789e")); uvs.append(Vector2(float(item[1]),normal))
-	var emitter=color==ENEMY_LIGHT or color==NOZZLE_LIGHT
-	var height=1. if base else (1.16 if emitter else 1.04)
-	for index in triangles:
-		var point=polygon[index]
-		var lit=color if emitter or base else color.lightened(clampf(-point.y*.055,0.,.10)).darkened(clampf(point.y*.05,0.,.10))
-		var surface=8. if color==ENEMY_LIGHT else (7. if emitter else 5.)
-		vertices.append(Vector3(point.x,point.y,0)); colors.append(lit); uvs.append(Vector2(height,surface))
+# The eight recipes are baked once into triangle meshes. UV.x is deck height.
+# UV.y distinguishes walls, flat paint, two lamp circuits and sloped panels.
+class Hull:
+	const INK=Color("211b37")
+	const TITANIUM=Color("9382af")
+	const PEARL=Color("ece9ff")
+	var vertices=PackedVector3Array()
+	var colors=PackedColorArray()
+	var uvs=PackedVector2Array()
 
-static func strip(v: PackedVector3Array,c: PackedColorArray,u: PackedVector2Array,a: Vector2,b: Vector2,width: float,color: Color) -> void:
-	var normal=(b-a).orthogonal().normalized()*width*.5
-	add_plate(v,c,u,[[a.x-normal.x,a.y-normal.y],[b.x-normal.x,b.y-normal.y],[b.x+normal.x,b.y+normal.y],[a.x+normal.x,a.y+normal.y]],color)
+	func vertex(p: Vector2,color: Color,height: float,surface: float) -> void:
+		vertices.append(Vector3(p.x,p.y,0.))
+		colors.append(color)
+		uvs.append(Vector2(height,surface))
 
-static func finish_mesh(v: PackedVector3Array,c: PackedColorArray,u: PackedVector2Array,kind: String) -> void:
-	# Shared construction detail is baked ONCE into each of eight meshes.
-	# Geometry stays inside existing silhouettes;no new entities or per-frame
-	# hull loops,lights,textures,shadow passes or changed collision radii.
-	var dark=Color("342740")
-	var rim=Color("a896c2")
-	var ceramic=Color("ece9fa")
-	var glass=Color("172641")
-	for side in [-1.,1.]:
-		var y=side*(.36 if kind in ["mirror","lance","dart"] else .43)
-		add_plate(v,c,u,[[-.84,y-.10],[-.68,y-.17],[-.32,y-.14],[-.18,y+.06],[-.32,y+.14],[-.81,y+.12]],rim)
-		add_plate(v,c,u,[[-.78,y-.065],[-.63,y-.102],[-.35,y-.085],[-.25,y+.060],[-.77,y+.073]],dark)
-		for vent in range(3):
-			var x=-.65+vent*.115
-			strip(v,c,u,Vector2(x,y-.044),Vector2(x-.040,y+.053),.053,Color("140e23"))
-		strip(v,c,u,Vector2(-.82,y-.070),Vector2(-.82,y+.064),.069,NOZZLE_LIGHT)
-		strip(v,c,u,Vector2(-.17,side*.26),Vector2(.39,side*.21),.086,dark)
-		strip(v,c,u,Vector2(-.10,side*.252),Vector2(.22,side*.225),.043,ENEMY_LIGHT)
-		strip(v,c,u,Vector2(.44,side*.176),Vector2(.74,side*.095),.037,rim)
-	# Recessed glass and an offset highlight read as a sensor at crowd scale.
-	add_plate(v,c,u,hex(Vector2(.15,0),.34),dark)
-	add_plate(v,c,u,hex(Vector2(.15,-.018),.28),rim)
-	add_plate(v,c,u,hex(Vector2(.15,-.028),.226),glass)
-	add_plate(v,c,u,[[.30,-.054],[.24,-.151],[.069,-.140],[.01,-.047],[.078,.057],[.24,.065]],ENEMY_LIGHT)
-	strip(v,c,u,Vector2(.083,-.110),Vector2(.20,-.117),.033,ceramic)
-	strip(v,c,u,Vector2(.16,.016),Vector2(.26,-.006),.027,Color("923358"))
+	func plate(points: Array,color: Color,side: float=1.) -> void:
+		var polygon=PackedVector2Array()
+		for p in points:polygon.append(Vector2(p[0],p[1]*side))
+		var triangles=Geometry2D.triangulate_polygon(polygon)
+		if color==CHASSIS:
+			for index in triangles:vertex(polygon[index],Color.WHITE,-1.,5.)
+			for i in polygon.size():
+				var a=polygon[i]
+				var b=polygon[(i+1)%polygon.size()]
+				var normal=(b-a).orthogonal().angle()
+				for item in [[a,0.],[b,0.],[a,1.],[a,1.],[b,0.],[b,1.]]:
+					vertex(item[0],Color("81789e"),item[1],normal)
+		var surface=8. if color==ENEMY_LIGHT else (7. if color==NOZZLE_LIGHT else 5.)
+		for index in triangles:vertex(polygon[index],color,1. if color==CHASSIS else 1.04,surface)
 
-static func hex(at: Vector2,radius: float) -> Array:
-	var points=[]
-	for i in range(6):
-		var p=at+Vector2.from_angle(i*TAU/6.)*radius; points.append([p.x,p.y])
-	return points
+	func stripe(a: Vector2,b: Vector2,width: float,color: Color,side: float=1.) -> void:
+		var n=(b-a).orthogonal().normalized()*width*.5
+		plate([a-n,b-n,b+n,a+n],color,side)
+
+	# Raised ridge. Duplicate the ridge point per face to keep the seams sharp.
+	func facet(points: Array,ridge: Vector2,tint: Color,side: float=1.) -> void:
+		var center=ridge*Vector2(1.,side)
+		for i in points.size():
+			var p=points[i]
+			var q=points[(i+1)%points.size()]
+			var a=Vector2(p[0],p[1]*side)
+			var b=Vector2(q[0],q[1]*side)
+			var normal=(b-a).orthogonal()
+			if normal.dot(a-center)<0.:normal=-normal
+			var surface=14.+normal.angle()
+			vertex(a,tint.darkened(.11),1.04,surface)
+			vertex(b,tint,1.04,surface)
+			vertex(center,tint.lightened(.19),1.12,surface)
+
+	func engine(x: float,y: float,side: float) -> void:
+		plate([[x,y-.14],[x+.31,y-.18],[x+.52,y-.04],[x+.39,y+.13],[x,y+.15]],INK,side)
+		facet([[x+.09,y-.11],[x+.31,y-.14],[x+.49,y-.04],[x+.35,y+.08],[x+.09,y+.11]],Vector2(x+.21,y),TITANIUM,side)
+		for dx in [.18,.28]:
+			stripe(Vector2(x+dx,y-.08),Vector2(x+dx+.04,y+.06),.046,INK,side)
+		stripe(Vector2(x+.01,y-.105),Vector2(x+.01,y+.105),.11,NOZZLE_LIGHT,side)
+		stripe(Vector2(x-.015,y-.072),Vector2(x-.015,y+.072),.045,Color.WHITE,side)
+
+	func canopy(x: float,span: float) -> void:
+		# The nested glass and reflection remain legible at a 10-pixel radius.
+		plate([[x+.51,0],[x+.20,-span],[x-.31,-span*.93],[x-.46,0],[x-.31,span*.93],[x+.20,span]],INK)
+		facet([[x+.46,0],[x+.18,-span*.87],[x-.27,-span*.80],[x-.36,0],[x-.27,span*.80],[x+.18,span*.87]],Vector2(x,0),TITANIUM)
+		plate([[x+.36,0],[x+.11,-span*.7],[x-.19,-span*.66],[x-.31,0],[x-.19,span*.66],[x+.11,span*.7]],Color("12162e"))
+		plate([[x+.26,0],[x+.07,-span*.49],[x-.15,-span*.47],[x-.22,0],[x-.12,span*.44],[x+.10,span*.40]],ENEMY_LIGHT)
+		plate([[x+.26,0],[x+.10,span*.40],[x-.12,span*.44],[x-.18,span*.19]],Color("a7376d"))
+		stripe(Vector2(x-.12,-span*.32),Vector2(x+.04,-span*.29),.055,PEARL)
+
+	func bake() -> ArrayMesh:
+		var arrays=[]
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX]=vertices
+		arrays[Mesh.ARRAY_COLOR]=colors
+		arrays[Mesh.ARRAY_TEX_UV]=uvs
+		var mesh=ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+		return mesh
 
 static func make_mesh(kind: String) -> ArrayMesh:
-	var vertices=PackedVector3Array(); var colors=PackedColorArray(); var uvs=PackedVector2Array()
-	var ink=CHASSIS; var plate=ALLOY; var dark=Color("4c3d68"); var red=ENEMY_LIGHT
+	var h=Hull.new()
+	var ink=Hull.INK
+	var metal=Hull.TITANIUM
+	var pearl=Hull.PEARL
+	var light=ENEMY_LIGHT
 	match kind:
 		"mote","dart":
 			var wing=1.2 if kind=="mote" else .75
-			add_plate(vertices,colors,uvs,[[1.45,0],[-.7,-wing],[-1.,-.65],[-.6,0],[-1.,.65],[-.7,wing]],ink)
-			add_plate(vertices,colors,uvs,[[1.32,0],[-.58,-wing*.84],[-.78,-.5],[-.45,0],[-.78,.5],[-.58,wing*.84]],plate)
-			add_plate(vertices,colors,uvs,[[1.32,0],[-.58,wing*.84],[-.78,.5],[-.45,0]],Color("6b557e"))
+			h.plate([[1.45,0],[-.7,-wing],[-1.,-.65],[-.6,0],[-1.,.65],[-.7,wing]],CHASSIS)
 			for side in [-1.,1.]:
-				strip(vertices,colors,uvs,Vector2(-.59,side*wing*.83),Vector2(.62,side*wing*.34),.068,plate)
-			add_plate(vertices,colors,uvs,[[1.29,0],[.52,-.17],[.37,0],[.52,.17]],Color("342740"))
+				h.facet([[1.29,0],[-.65,wing*.88],[-.88,.61],[-.40,.06]],Vector2(-.27,wing*.50),ALLOY,side)
+				h.stripe(Vector2(.73,wing*.22),Vector2(-.68,wing*.83),.048,pearl,side)
+				if kind=="mote":
+					h.plate([[-.77,.72],[-.61,.97],[.26,.47],[-.31,.52]],ink,side)
+					h.stripe(Vector2(-.66,.82),Vector2(-.23,.64),.09,light,side)
+				else:
+					h.plate([[-.92,.66],[-.09,.39],[-.39,.29],[-.75,.31]],metal,side)
+					h.stripe(Vector2(-.79,.57),Vector2(.10,.34),.09,light,side)
+				h.engine(-.88,.37,side)
+			h.facet([[1.31,0],[.09,-.28],[-.71,0],[.09,.28]],Vector2(.48,0),ALLOY)
+			h.canopy(.10,.34 if kind=="mote" else .28)
 		"armor":
-			add_plate(vertices,colors,uvs,hex(Vector2.ZERO,1.1),ink)
-			add_plate(vertices,colors,uvs,[[.85,-.5],[1.,0],[.85,.5],[-.6,.8],[-.9,.4],[-.9,-.4],[-.6,-.8]],Color("9f81b8"))
-			add_plate(vertices,colors,uvs,[[.77,-.4],[.9,0],[.77,.4],[-.53,.63],[-.72,.32],[-.72,-.32],[-.53,-.63]],plate)
-			add_plate(vertices,colors,uvs,hex(Vector2.ZERO,.55),dark)
+			h.plate([[1.12,0],[.79,-.69],[-.54,-.94],[-1.,-.38],[-1.,.38],[-.54,.94],[.79,.69]],CHASSIS)
+			for side in [-1.,1.]:
+				h.facet([[.97,.04],[.72,.60],[.16,.70],[.34,.19]],Vector2(.62,.38),ALLOY,side)
+				h.facet([[.08,.72],[-.51,.84],[-.87,.42],[-.25,.28],[.18,.38]],Vector2(-.26,.59),metal,side)
+				h.stripe(Vector2(-.49,.75),Vector2(.05,.65),.06,pearl,side)
+				h.stripe(Vector2(.74,.18),Vector2(.57,.52),.115,light,side)
+				h.engine(-.94,.30,side)
+			h.canopy(-.06,.44)
 		"shooter":
-			add_plate(vertices,colors,uvs,hex(Vector2.ZERO,1.),ink)
-			add_plate(vertices,colors,uvs,hex(Vector2.ZERO,.85),plate)
-			add_plate(vertices,colors,uvs,hex(Vector2.ZERO,.56),dark)
-			for y in [-.4,.3]: add_plate(vertices,colors,uvs,[[.2,y],[1.28,y],[1.28,y+.17],[.2,y+.17]],plate)
+			h.plate(hex(Vector2.ZERO,1.),CHASSIS)
+			h.facet(hex(Vector2.ZERO,.87),Vector2(-.28,0),metal)
+			for side in [-1.,1.]:
+				h.engine(-.79,.32,side)
+				h.plate([[-.20,.22],[1.27,.22],[1.27,.52],[.01,.60]],ink,side)
+				h.facet([[-.15,.28],[1.23,.27],[1.23,.46],[.08,.54]],Vector2(.24,.39),ALLOY,side)
+				h.stripe(Vector2(.51,.32),Vector2(1.06,.32),.065,pearl,side)
+				h.stripe(Vector2(1.20,.27),Vector2(1.20,.48),.095,light,side)
+			h.canopy(.02,.34)
 		"splitter":
-			for y in [-.42,.42]:
-				add_plate(vertices,colors,uvs,hex(Vector2(-.12,y),.67),ink)
-				add_plate(vertices,colors,uvs,hex(Vector2(-.06,y),.52),plate)
-				add_plate(vertices,colors,uvs,hex(Vector2(.04,y),.24),red)
-			add_plate(vertices,colors,uvs,[[.3,-.2],[1.1,-.5],[.8,0],[1.1,.5],[.3,.2]],dark)
+			for side in [-1.,1.]:
+				var center=Vector2(-.10,side*.46)
+				h.plate(hex(center,.67),CHASSIS)
+				h.facet(hex(center,.55),center,ALLOY)
+				h.plate(hex(center,.32),ink)
+				h.plate(hex(center,.205),light)
+				h.stripe(center+Vector2(-.10,-.11),center+Vector2(.06,-.11),.043,pearl)
+				h.facet([[.28,.05],[.40,.30],[1.08,.58],[.78,.06]],Vector2(.72,.22),metal,side)
+				h.engine(-.78,.44,side)
+			h.stripe(Vector2(-.50,0),Vector2(.68,0),.21,ink)
+			h.stripe(Vector2(-.40,0),Vector2(.61,0),.08,ALLOY)
 		"sentinel":
-			add_plate(vertices,colors,uvs,hex(Vector2.ZERO,.9),ink)
-			add_plate(vertices,colors,uvs,hex(Vector2.ZERO,.7),plate)
+			h.plate(hex(Vector2.ZERO,.9),CHASSIS)
+			h.facet(hex(Vector2.ZERO,.75),Vector2(.32,0),metal)
 			for side in [-1.,1.]:
-				add_plate(vertices,colors,uvs,[[.7,side*.42],[.95,side*.7],[-.3,side*1.13],[-.9,side*.63]],dark)
-				add_plate(vertices,colors,uvs,[[.68,side*.55],[.77,side*.66],[-.43,side*.93],[-.58,side*.75]],red)
+				h.plate([[.7,.40],[.97,.7],[-.30,1.13],[-.93,.63]],ink,side)
+				h.facet([[.65,.46],[.84,.66],[-.32,1.04],[-.81,.66]],Vector2(-.13,.76),ALLOY,side)
+				h.stripe(Vector2(.63,.62),Vector2(-.39,.85),.12,light,side)
+				h.stripe(Vector2(.12,.58),Vector2(.26,.86),.08,ink,side)
+				h.engine(-.80,.34,side)
+			h.canopy(.13,.39)
 		"lance":
-			add_plate(vertices,colors,uvs,[[1.72,0],[.45,-.25],[-.8,-.9],[-1.3,-.5],[-.95,0],[-1.3,.5],[-.8,.9],[.45,.25]],ink)
-			add_plate(vertices,colors,uvs,[[1.58,0],[.38,-.17],[-.7,-.68],[-1.02,-.34],[-.72,0],[-1.02,.34],[-.7,.68],[.38,.17]],plate)
+			h.plate([[1.72,0],[.45,-.25],[-.8,-.9],[-1.3,-.5],[-.95,0],[-1.3,.5],[-.8,.9],[.45,.25]],CHASSIS)
 			for side in [-1.,1.]:
-				add_plate(vertices,colors,uvs,[[.1,side*.36],[.82,side*.33],[.82,side*.45],[.1,side*.48]],Color("71819b"))
-				add_plate(vertices,colors,uvs,[[.76,side*.28],[.87,side*.28],[.87,side*.50],[.76,side*.50]],red)
+				h.facet([[.35,.15],[-.76,.78],[-1.12,.47],[-.68,.09]],Vector2(-.60,.46),ALLOY,side)
+				h.stripe(Vector2(-.78,.63),Vector2(.11,.22),.08,light,side)
+				h.plate([[-.25,.32],[.86,.27],[.86,.49],[-.11,.53]],ink,side)
+				h.stripe(Vector2(-.13,.41),Vector2(.75,.38),.108,ALLOY,side)
+				h.stripe(Vector2(.78,.30),Vector2(.78,.47),.11,light,side)
+				h.engine(-1.16,.41,side)
+			h.facet([[1.58,0],[.44,-.18],[-.78,-.19],[-.91,0],[-.78,.19],[.44,.18]],Vector2(.41,0),ALLOY)
+			h.canopy(-.11,.28)
 		"mirror":
 			for side in [-1.,1.]:
-				add_plate(vertices,colors,uvs,[[.64,side*.14],[-.04,side*.82],[-1.04,side*.72],[-.96,side*.36],[-.4,side*.39],[-.1,side*.20]],ink)
-				add_plate(vertices,colors,uvs,[[.54,side*.18],[-.06,side*.64],[-.8,side*.58],[-.74,side*.42],[-.3,side*.43]],plate)
-				add_plate(vertices,colors,uvs,hex(Vector2(-.22,side*.48),.14),red)
-			add_plate(vertices,colors,uvs,[[.96,0],[.34,-.18],[-.6,-.18],[-.92,0],[-.6,.18],[.34,.18]],plate)
-	add_plate(vertices,colors,uvs,[[-.60,-.14],[-1.02,-.102],[-1.02,.102],[-.60,.14]],Color("655579"))
-	strip(vertices,colors,uvs,Vector2(-.99,-.068),Vector2(-.99,.068),.055,NOZZLE_LIGHT)
-	finish_mesh(vertices,colors,uvs,kind)
-	var arrays=[]; arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX]=vertices; arrays[Mesh.ARRAY_COLOR]=colors; arrays[Mesh.ARRAY_TEX_UV]=uvs
-	var mesh=ArrayMesh.new(); mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
-	return mesh
+				h.plate([[.64,.14],[-.04,.82],[-1.04,.72],[-.96,.36],[-.4,.39],[-.1,.20]],CHASSIS,side)
+				h.facet([[.48,.21],[-.07,.73],[-.93,.63],[-.84,.43],[-.33,.43]],Vector2(-.14,.54),ALLOY,side)
+				h.plate(hex(Vector2(-.22,.54),.19),ink,side)
+				h.plate(hex(Vector2(-.22,.54),.119),light,side)
+				h.stripe(Vector2(-.87,.55),Vector2(-.51,.57),.074,pearl,side)
+				h.engine(-.98,.51,side)
+			h.facet([[.96,0],[.34,-.18],[-.6,-.18],[-.92,0],[-.6,.18],[.34,.18]],Vector2(.16,0),ALLOY)
+			h.canopy(.06,.28)
+	return h.bake()
+
+static func hex(at: Vector2,radius: float) -> Array:
+	var points=[]
+	for i in range(6):points.append(at+Vector2.from_angle(i*TAU/6.)*radius)
+	return points
 
 func update_fleet(enemies: Array,bounds: Rect2) -> void:
 	if fleets.is_empty(): return

@@ -57,7 +57,7 @@ func simultaneous_lanes(note: Dictionary) -> Array:
 func _ready() -> void:
 	mouse_filter=Control.MOUSE_FILTER_STOP;focus_mode=Control.FOCUS_NONE;font=UI.font();number_font=UI.role_font("number");clip_contents=true
 	display_font=UI.role_font("title")
-	frame_style=UI.surface(Color(SKIN.INK,.18),Color(SKIN.EDGE,.4),5,0)
+	frame_style=UI.surface(Color.TRANSPARENT,Color(SKIN.EDGE,.32),5,0)
 	if not game.rhythm.last_grade.is_empty():
 		recent_grade={"at":game.rhythm.result_at,"grade":game.rhythm.last_grade}
 	game.rhythm.feedback.connect(_receive_feedback)
@@ -105,8 +105,6 @@ func _draw() -> void:
 	var reduced=bool(game.settings.reduced_fx)
 	var ink: Color=SKIN.TRACK_INKS.get(game.rhythm.chart_id,SKIN.TAP)
 	draw_style_box(frame_style,Rect2(Vector2.ZERO,size))
-	SKIN.gradient(self,Rect2(1,1,size.x-2,TOP-1),Color(SKIN.INK,.62),Color(SKIN.INK,.26))
-	SKIN.gradient(self,Rect2(1,judge_y-32.,size.x-2,48.),Color(SKIN.INK,0.),Color(SKIN.INK,.48))
 	# Fine frame accents stay inside the compact panel, away from the battlefield.
 	for x in [4.,size.x-4.]:
 		draw_line(Vector2(x,TOP),Vector2(x,TOP+12.),Color(SKIN.WHITE,.45),1.)
@@ -116,7 +114,6 @@ func _draw() -> void:
 	if burst:
 		for x in [2.,size.x-2.]:
 			draw_line(Vector2(x,TOP),Vector2(x,key_y()+KEY_HEIGHT),Color(SKIN.BURST,.55+.45*game.overdrive_pulse),2.)
-		ink=ink.lerp(SKIN.BURST,.38+.36*game.overdrive_pulse)
 	var hold_progress=[-1.,-1.,-1.]
 	var approach=[0.,0.,0.]
 	var emphasis=0.
@@ -139,7 +136,7 @@ func _draw() -> void:
 		var pressed=game.rhythm.held(track)
 		var progress=float(hold_progress[track])
 		var rect=key_rect(track)
-		SKIN.lane_glass(self,lane_rect(track),ink,emphasis)
+		SKIN.lane_glass(self,lane_rect(track),ink)
 		if progress>=0.:
 			SKIN.gradient(self,Rect2(rect.position.x+2.,judge_y-49.,rect.size.x-4.,49.),Color(SKIN.HOLD,0.),Color(SKIN.HOLD,.11+progress*.10))
 		SKIN.receptor(self,rect,pressed,progress,ink)
@@ -297,7 +294,7 @@ func _draw_feedback(now: float,scale_value: float,reduced: bool) -> void:
 	if not notice.is_empty():
 		var color=SKIN.HOLD if reward.notice_kind=="perfect" else SKIN.CHORD
 		var accent=Color(color,.28 if reduced else .35+.30*exp(-notice_age*6.))
-		draw_colored_polygon(SKIN.cut(rect,4.),Color(SKIN.INK,.97))
+		draw_colored_polygon(SKIN.cut(rect,4.),Color(SKIN.INK,.24))
 		SKIN.gradient(self,rect.grow(-2.),Color(color,.08),Color(color,0.))
 		SKIN.outline(self,rect,accent,4.)
 		SKIN.diamond(self,rect.position+Vector2(8.,8.5),2.5,color)

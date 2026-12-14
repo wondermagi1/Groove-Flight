@@ -190,6 +190,9 @@ func hud(include_arsenal: bool=true) -> void:
 		if game.state=="combat":
 			var meter=preload("res://scripts/overdrive_meter.gd").new()
 			meter.game=game;meter.name="OverdriveMeter";root_control.add_child(meter)
+			if game.endless_run and not game.endless_events.id.is_empty():
+				var event=preload("res://scripts/endless_event_view.gd").new()
+				event.game=game;event.name="EndlessEvent";root_control.add_child(event)
 	if game.mission.enabled:
 		var objective=load("res://scripts/mission_hud.gd").new();objective.game=game;objective.name="MissionHud";root_control.add_child(objective)
 func update_hud() -> void:

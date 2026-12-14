@@ -70,11 +70,8 @@ static func ribbon(canvas: CanvasItem,center: float,tail_y: float,head_y: float,
 		canvas.draw_colored_polygon(cut(cap,2.),color.darkened(.35))
 		diamond(canvas,Vector2(center,tail_y),3.,color.lerp(WHITE,.55))
 
-static func lane_glass(canvas: CanvasItem,rect: Rect2,ink: Color,emphasis: float) -> void:
-	var rim=cut(rect,4.)
-	var far=Color(ink,.055)
-	var near=Color(ink,.14+emphasis*.026)
-	canvas.draw_polygon(rim,PackedColorArray([far,far,far,near,near,near,near,far]))
+static func lane_glass(canvas: CanvasItem,rect: Rect2,ink: Color) -> void:
+	# Leave the course clear in every mode, including overdrive.
 	for side in [-1.,1.]:
 		var x=rect.get_center().x+side*rect.size.x*.5
 		canvas.draw_line(Vector2(x,rect.position.y+4.),Vector2(x,rect.end.y-4.),Color(ink,.36),1.)
@@ -125,8 +122,7 @@ static func roll_link(canvas: CanvasItem,a: Vector2,b: Vector2,color: Color) -> 
 static func receptor(canvas: CanvasItem,rect: Rect2,pressed: bool,hold_progress: float,ink: Color) -> void:
 	var sustaining=hold_progress>=0.
 	var color=HOLD if sustaining else ink
-	canvas.draw_colored_polygon(cut(rect,4.),Color("191f32") if pressed or sustaining else Color("10141c"))
-	gradient(canvas,rect.grow(-2.),Color(color,.48 if pressed or sustaining else .08),Color(INK,.3))
+	if pressed or sustaining:gradient(canvas,rect.grow(-2.),Color(color,.30),Color.TRANSPARENT)
 	outline(canvas,rect,Color(color,.85) if pressed or sustaining else Color(EDGE,.65),4.)
 	var cap=rect.position+Vector2(10,3)
 	canvas.draw_line(cap,cap+Vector2(rect.size.x-20.,0),Color(color,.92 if pressed or sustaining else .49),1.)

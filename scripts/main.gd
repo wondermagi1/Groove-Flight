@@ -103,6 +103,8 @@ var endless_run=false
 var endless_order: Array[String]=["mercury"]
 var endless_playlist=PLAYLIST.new()
 var endless_rewards=ENDLESS_REWARDS.new()
+var endless_pursuit=preload("res://scripts/endless_pursuit.gd").new()
+var endless_events=preload("res://scripts/endless_events.gd").new()
 var endless_record={"wave":0,"score":0,"seconds":0.}
 var composer_autosave: Timer
 var audio_transcriber
@@ -261,6 +263,7 @@ func _ready() -> void:
 	fleet_batch=load("res://scripts/fleet_batch.gd").new(); fleet_batch.z_index=-1; add_child(fleet_batch)
 	mixer=load("res://scripts/event_mixer.gd").new(); add_child(mixer)
 	rhythm.feedback.connect(_play_rhythm_feedback)
+	rhythm.score.mark_recorded.connect(endless_events.record)
 	for i in range(16):
 		var voice=AudioStreamPlayer.new(); add_child(voice); voices.append(voice)
 	weapon_renderer=load("res://scripts/weapon_render.gd").new(); weapon_renderer.z_index=2; add_child(weapon_renderer)
@@ -554,6 +557,7 @@ func start_run(seed_value: int=0,planet_id: String="",use_composition: bool=fals
 	if seed_value==0: rng.randomize()
 	else: rng.seed=seed_value
 	run_seed=rng.seed
+	endless_events.reset(run_seed)
 	expedition.reset(active_planet,run_seed,not free_music_run and not is_preview and not endless_run)
 	weapon_beat_state.clear()
 	mixer.reset_feedback()
@@ -621,7 +625,10 @@ func begin_wave() -> void:
 		rhythm.forecast(loadout,music.timeline,rhythm_song_time(music.timeline))
 	spawn_telegraphs.clear()
 	wave+=1; wave_start=music.timeline; wave_spawn_start=total_spawned; wave_picked_start=picked; spawned=0;
-	if endless_run:endless_rewards.start_wave(self)
+	if endless_run:
+		endless_rewards.start_wave(self)
+		endless_pursuit.start_wave(self)
+		endless_events.begin(self)
 	kill_combo=0; kill_combo_until=0.
 	planet_rules=_endless_rules(wave) if endless_run else PLANETS.wave_rules(active_planet,wave,difficulty)
 	elite_spawned=false; reward_taken=false
@@ -1205,6 +1212,7 @@ func _physics_process(delta: float) -> void:
 		var boost=mission.STORM.BOOST if expedition.enabled and active_planet=="jupiter" and music.timeline<mission.storm.boost_until else 1.
 		var bonus=endless_rewards.flight_bonus() if endless_run else 0.
 		player+=input*move_speed*(1.+float(stats_snapshot.get("move_percent",0))+bonus)*boost*delta
+		if endless_run:player+=endless_events.drift(player,music.timeline)*delta
 	player=player.clamp(field().position+Vector2.ONE*18,field().end-Vector2.ONE*18)
 	var movement=clampf(Vector2(player).distance_to(previous_player)/maxf(1.,move_speed*delta),0.,1.)
 	engine_thrust=move_toward(engine_thrust,movement,delta*8.)
@@ -1279,7 +1287,10 @@ func _process(delta: float) -> void:
 			if flight_trail[i].life<=0: flight_trail.remove_at(i)
 		health=minf(float(stats_snapshot.max_health),health+float(stats_snapshot.regen)*dt)
 		if music.timeline>=shield_until: shield_points=0
-		flush_triggers(); update_composer_holds(); update_spawn_telegraphs(); update_enemies(dt)
+		flush_triggers(); update_composer_holds(); update_spawn_telegraphs()
+		if endless_run:endless_events.step(self,dt)
+		if state!="combat":return
+		update_enemies(dt)
 		if state!="combat": return
 		rebuild_spatial(); energy_weapons.step(self,music.timeline); update_bullets(dt); update_enemy_bullets(dt)
 		if state!="combat": return
@@ -1399,8 +1410,8 @@ func spawn_for_step(serial: int) -> void:
 		return
 	var config=wave_profile(); var elapsed=music.timeline-wave_start
 	receipt.count("spawn_checks")
-	var batch=mini(78,18+maxi(0,wave-1)*3) if endless_run else ARRIVAL.batch_size(wave,int(config.budget),str(config.formation))
-	var dispatch_seconds=maxf(1.,float(config.seconds)-ARRIVAL.WARNING_SECONDS-.5)
+	var batch=mini(34,8+wave) if endless_run else ARRIVAL.batch_size(wave,int(config.budget),str(config.formation))
+	var dispatch_seconds=maxf(1.,float(config.seconds)-ARRIVAL.WARNING_SECONDS-(.8 if endless_run else .5))
 	var desired=mini(int(config.budget),batch+int(maxf(0.,elapsed)/dispatch_seconds*(int(config.budget)-batch)))
 	var reserved=0
 	for plan in spawn_telegraphs:
@@ -1423,7 +1434,7 @@ func spawn_wave_group(amount: int,style: String,boss_support: bool=false,landing
 	if endless_run and wave>1:
 		var types=["mote","armor","dart","splitter","sentinel","lance","mirror"]
 		kind=types[rng.randi_range(0,mini(types.size()-1,wave))]
-	var plan=ARRIVAL.choose(self,amount,kind,style,beacon_crest,opening_gap)
+	var plan=endless_pursuit.choose(self,amount,kind,style) if endless_run else ARRIVAL.choose(self,amount,kind,style,beacon_crest,opening_gap)
 	if plan.is_empty(): return
 	plan.kind=kind; plan.count=amount; plan.born=music.timeline
 	plan.deadline=maxf(landing,music.timeline+ARRIVAL.WARNING_SECONDS)
@@ -1439,13 +1450,14 @@ func update_spawn_telegraphs() -> void:
 		var plan: Dictionary=spawn_telegraphs[i]
 		if int(plan.wave)!=wave: spawn_telegraphs.remove_at(i); continue
 		if music.timeline<float(plan.deadline): continue
-		var deployment=SWARM.MANEUVER.deployment_space(plan.center,plan.points,player,str(plan.get("shape","battalion_grid")))
-		if not deployment.is_empty(): plan.deployment=deployment
+		if not endless_run:
+			var deployment=SWARM.MANEUVER.deployment_space(plan.center,plan.points,player,str(plan.get("shape","battalion_grid")))
+			if not deployment.is_empty(): plan.deployment=deployment
 		if not ARRIVAL.is_clear(self,plan):
 			# A live pursuer may enter a warning during its lead-in. Re-warn a
 			# clear location or wait; never materialize a matrix on occupied hulls.
 			spawn_telegraphs.remove_at(i)
-			var replacement=ARRIVAL.choose(self,int(plan.count),str(plan.kind),str(plan.get("shape","battalion_grid")),bool(plan.get("beacon_crest",false)),float(plan.get("opening_gap",0.)))
+			var replacement=endless_pursuit.choose(self,int(plan.count),str(plan.kind),str(plan.shape)) if endless_run else ARRIVAL.choose(self,int(plan.count),str(plan.kind),str(plan.get("shape","battalion_grid")),bool(plan.get("beacon_crest",false)),float(plan.get("opening_gap",0.)))
 			if replacement.is_empty(): continue
 			for key in replacement: plan[key]=replacement[key]
 			plan.born=music.timeline; plan.deadline=music.timeline+ARRIVAL.WARNING_SECONDS
@@ -1461,7 +1473,7 @@ func update_spawn_telegraphs() -> void:
 			enemy.angle=(Vector2(enemy.at)-Vector2(plan.center)).angle() if str(plan.get("shape",""))=="radial_bloom" else (player-Vector2(enemy.at)).angle()
 			members.append(enemy)
 			if bool(plan.wave_budget): spawned+=1
-		SWARM.MANEUVER.assign_batch(members,plan.center,player,visible_world(),music.timeline,str(plan.get("shape","battalion_grid")),plan.deployment)
+		if not endless_run:SWARM.MANEUVER.assign_batch(members,plan.center,player,visible_world(),music.timeline,str(plan.get("shape","battalion_grid")),plan.deployment)
 		spawn_telegraphs.remove_at(i)
 		if not members.is_empty() and bool(plan.get("beacon_crest",false)):
 			expedition.beacon_crest_at=music.timeline
@@ -1513,6 +1525,7 @@ func spawn_enemy(kind: String,position: Vector2=Vector2.INF,regular_reinforcemen
 	if kind in ["elite","boss"]: fx.ring(position,Color("e68cad"),85,.5)
 	return enemy
 func update_enemies(delta: float) -> void:
+	if endless_run:endless_pursuit.track(self)
 	SWARM.plan_individuals(enemies,music.timeline,player)
 	for enemy in enemies:
 		if enemy.hp<=0: continue
@@ -1947,6 +1960,7 @@ func hurt_enemy(enemy: Dictionary,damage: float,kind: String,context: Dictionary
 	if enemy.hp>0: sound("metal",-28); return
 	kills+=1; score+=100 if enemy.kind=="boss" else (12 if enemy.kind=="elite" else 1)
 	mission.enemy_defeated(self,enemy)
+	if endless_run and enemy.has("bounty"):endless_events.on_kill(self,enemy)
 	kill_combo=(kill_combo+1 if music.timeline<=kill_combo_until else 1)
 	kill_combo_until=music.timeline+.55
 	if FORMATION.break_rank(enemy,music.timeline):
@@ -2138,6 +2152,9 @@ func check_wave() -> void:
 		return
 	var config=wave_profile()
 	if music.timeline-wave_start<float(config.seconds): return
+	if endless_run:
+		endless_events.expire(self)
+		endless_events.clear()
 	spawn_telegraphs.clear()
 	mission.wave_cleared(self)
 	# Ordinary waves are survival passages. Remaining enemies withdraw without
@@ -2167,6 +2184,7 @@ func finish_run(won: bool) -> void:
 	if state!="combat" or is_preview: return
 	if free_music_run: return_to_composer(); return
 	# A key released over the results must not turn an unfinished hold into a miss.
+	if endless_run:endless_events.clear()
 	rhythm.down.clear()
 	if won:
 		for item in pickups: collect_pickup(item,false)
@@ -2216,6 +2234,7 @@ func _draw() -> void:
 	draw_rect(field(),Color(.10,.29,.49,.40),false,5.)
 	mission.draw_world(self)
 	expedition.draw_world(self)
+	if endless_run and state=="combat":preload("res://scripts/endless_event_view.gd").draw_world(self)
 	for plan in spawn_telegraphs: ARRIVAL.draw_warning(self,plan,music.timeline,visible_world())
 	if is_preview and preview_show_ranges: draw_preview_ranges()
 	for item in pickups:

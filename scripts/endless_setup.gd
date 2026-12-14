@@ -16,7 +16,7 @@ func build(host) -> void:
 	shell.add_child(host.label("无尽演奏",32))
 	var order: Array=game.endless_order
 	var mode="先从曲库添加歌曲" if order.is_empty() else ("单曲循环" if order.size()==1 else "按列表顺序循环")
-	shell.add_child(host.label("%s   ·   最高第 %d 波"%[mode,game.endless_record.wave],16,UI.MUTED))
+	shell.add_child(host.label("%s   ·   最高第 %d 波   ·   每 4 波出现一次随机事件"%[mode,game.endless_record.wave],16,UI.MUTED))
 	var columns=HBoxContainer.new()
 	columns.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	columns.custom_minimum_size.y=maxf(135.,height-196.)
