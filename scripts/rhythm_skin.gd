@@ -10,6 +10,7 @@ const CHORD=Color("c9b6ed")
 const ROLL=Color("ffae82")
 const MISS=Color("e78999")
 const RECOVERY=Color("a1efbb")
+const BURST=Color("ffb56e")
 const GRADES={"perfect":HOLD,"excellent":TAP,"general":CHORD,"miss":MISS}
 const IMPACT_LIFE=.32
 const MAX_IMPACTS=12
@@ -238,6 +239,26 @@ static func _planet_strike(canvas: CanvasItem,center: Vector2,lane: float,planet
 				var inner=tip-ray*(9.-t*5.)
 				canvas.draw_colored_polygon(PackedVector2Array([tip,inner+ray.orthogonal()*2.4,inner-ray.orthogonal()*1.5]),light)
 	diamond(canvas,center,4.*(1.-t)+1.,Color(WHITE,alpha))
+
+static func overdrive_wings(canvas: CanvasItem,at: Vector2,heading: float,pulse: float,reduced: bool) -> void:
+	var forward=Vector2.from_angle(heading)
+	for sign_value in [-1.,1.]:
+		var side=forward.orthogonal()*sign_value
+		var tip=at+side*(36.+pulse*13.)+forward*10.
+		var joint=at+side*25.-forward*10.
+		var tail=at+side*32.-forward*(35.+pulse*20.)
+		var edge=PackedVector2Array([tip,joint,tail])
+		if not reduced:
+			var feather=joint+side*(15.+pulse*8.)-forward*17.
+			canvas.draw_colored_polygon(PackedVector2Array([tip,joint,tail,feather]),Color(BURST,.18+.20*pulse))
+			canvas.draw_polyline(edge,Color(BURST,.17+.13*pulse),7.,true)
+			canvas.draw_polyline(PackedVector2Array([tip,feather,tail]),Color(HOLD,.78),1.6,true)
+			for bar in 3:
+				var base=feather+side*(6.+bar*5.)
+				var height=(5.+pulse*9.)*(1.-bar*.26)
+				canvas.draw_line(base-forward*height,base+forward*height,Color(HOLD,.86),2.4,true)
+		canvas.draw_polyline(edge,BURST.lerp(WHITE,pulse*.8),2.6,true)
+		diamond(canvas,tip,2.7+pulse,WHITE)
 
 static func volley_glint(canvas: CanvasItem,at: Vector2,heading: float,age: float,powered: bool,reduced: bool) -> void:
 	const LIFE=.22

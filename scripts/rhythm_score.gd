@@ -21,9 +21,13 @@ var ratio: float:
 var previous: Dictionary={}
 var ledger: Dictionary={}
 var remainders: Dictionary={}
+var run_earned: int=0
+var run_possible: int=0
+var ammo_history: Array[float]=[]
 func _init() -> void:reset()
 func reset(minimum_ammo: float=0.,maximum_drop: float=1.) -> void:
 	window=0;base_ratio=1.;reward_bonus=0.;ledger.clear();remainders.clear()
+	run_earned=0;run_possible=0;ammo_history=[1.]
 	_minimum_ammo=minimum_ammo;_maximum_drop=maximum_drop;_settlement_floor=0.
 	previous={"earned":0,"possible":0,"notes":0,"ratio":1.,"carried":true}
 func _base_ammo() -> float:
@@ -35,7 +39,10 @@ func record(track: int,judgement_end: float,points: int) -> void:
 		ledger[index]=[]
 		for lane in TRACKS:ledger[index].append({"earned":0,"possible":0,"notes":0})
 	var row: Dictionary=ledger[index][track]
-	row.earned+=clampi(points,0,PERFECT_POINTS);row.possible+=PERFECT_POINTS;row.notes+=1
+	var earned=clampi(points,0,PERFECT_POINTS)
+	row.earned+=earned;row.possible+=PERFECT_POINTS;row.notes+=1
+	# Count resolved marks immediately, including the unfinished final window.
+	run_earned+=earned;run_possible+=PERFECT_POINTS
 func advance(now: float) -> void:
 	var target=maxi(0,floori(maxf(0.,now)/SECONDS))
 	while window<target:
@@ -46,6 +53,7 @@ func advance(now: float) -> void:
 			_settlement_floor=maxf(_minimum_ammo,before-_maximum_drop)
 			base_ratio=clampf(float(row.earned)/float(row.possible),0.,1.)
 		row.accuracy=base_ratio;row.ratio=ratio
+		ammo_history.append(row.ratio)
 		row.settled_at=(window+1)*SECONDS
 		row.base_delta=_base_ammo()-before
 		previous=row

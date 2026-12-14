@@ -29,6 +29,7 @@ var solar: Control
 var piano_tiles: Control
 var talent_screen: Control
 var composer: Control
+var binding_buttons: Dictionary={}
 func _ready() -> void:
 	layer=30
 	font=UI.font()
@@ -62,6 +63,7 @@ func refresh() -> void:
 	# Buttons can request a new screen from inside their own pressed signal.
 	# Hide immediately, release after signal dispatch instead of freeing a lock.
 	for child in root_control.get_children(): child.hide(); child.queue_free()
+	binding_buttons.clear()
 	slots.clear(); wave_label=null; timer_label=null; health_label=null; score_label=null; notice_label=null; boss_bar=null; boss_title=null; boss_caption=null; boss_panel=null; title_flight=null; arsenal=null; solar=null; composer=null;piano_tiles=null
 	match game.state:
 		"title": title_screen()
@@ -185,6 +187,9 @@ func hud(include_arsenal: bool=true) -> void:
 	if include_arsenal and not game.free_music_run: arsenal_screen("combat")
 	if game.rhythm_required():
 		piano_tiles=load("res://scripts/rhythm_tiles.gd").new();piano_tiles.name="RhythmPianoTiles";piano_tiles.game=game;root_control.add_child(piano_tiles)
+		if game.state=="combat":
+			var meter=preload("res://scripts/overdrive_meter.gd").new()
+			meter.game=game;meter.name="OverdriveMeter";root_control.add_child(meter)
 	if game.mission.enabled:
 		var objective=load("res://scripts/mission_hud.gd").new();objective.game=game;objective.name="MissionHud";root_control.add_child(objective)
 func update_hud() -> void:
@@ -297,6 +302,11 @@ func pause_screen() -> void:
 	var content=panel(590,365); section_title(content,"暂停")
 	content.add_child(button("继续飞行",game.pause_game)); content.add_child(button("设置",game.show_settings,Color("9badc4")))
 	content.add_child(button("返回作曲工坊" if game.free_music_run else "返回主菜单",game.return_to_composer if game.free_music_run else game.return_title,Color("e1a2a9")))
+func update_binding_labels(prompt: String="等待按键…") -> void:
+	for action in binding_buttons:
+		var control: Button=binding_buttons[action]
+		control.text=prompt if game.binding_capture==action else control.get_meta("caption")+"  "+game.binding_name(action)
+
 func settings_screen() -> void:
 	var view=get_viewport().get_visible_rect().size; var height=minf(860.,view.y-48.)
 	var shell=panel(minf(820.,view.x-48.),height)
@@ -323,10 +333,12 @@ func settings_screen() -> void:
 	content.add_child(label("正值延后 · 负值提前",15,UI.MUTED))
 	var scoring_help=label("长音头按准得 100／80／40 分。按住经过每颗菱形得 100 分，保持到尾环得 100 分。提前松手会保留已得分，整条完成计一次连击。\n\n八颗星球都按三轨每 6 秒的合计成绩决定下段弹量。首段 100%，每段最多下降 30 个百分点，最低 50%。例如当前 70%，这段准确率 80%，下段为 64%。Perfect 连击奖励另计，最高 120%。",16)
 	scoring_help.name="RhythmScoringHelp"
+	var drive=game.overdrive
+	scoring_help.text+="\n\n音乐爆发需要 %d 格能量。每个 Perfect 加 1 格，每连续 %d 个再加 1 格。长按只按整条判定蓄能。蓄满后按音乐爆发键或点击能量条，%d 秒内齐射伤害提高 %d%%，期间暂停蓄能。"%[drive.CAPACITY,drive.CHAIN_STEP,drive.DURATION,drive.BONUS_PERCENT]
 	scoring_help.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	scoring_help.hide()
 	var rules=Button.new()
-	rules.text="长按计分与弹量"
+	rules.text="长按计分、弹量与音乐爆发"
 	rules.toggle_mode=true
 	rules.custom_minimum_size.y=36
 	style_button(rules,UI.MUTED)
@@ -345,9 +357,13 @@ func settings_screen() -> void:
 	var aiming=OptionButton.new(); aiming.add_item("自动瞄准 最近目标"); aiming.add_item("移动朝向"); aiming.add_item("固定前向")
 	aiming.select(int(game.settings.aim_mode)); aiming.item_selected.connect(func(index): game.settings.aim_mode=index); content.add_child(aiming)
 	content.add_child(label("操作映射 点击后按新按键 Esc取消",18))
-	for action in ["left","right","up","down","dash","rhythm_a","rhythm_b","rhythm_c","interact","editor","pause"]:
-		var caption={"left":"左移","right":"右移","up":"上移","down":"下移","dash":"冲刺","rhythm_a":"音乐键1（J）","rhythm_b":"音乐键2（K）","rhythm_c":"音乐键3（L）","interact":"进入补给站","editor":"音序工坊","pause":"暂停"}[action]
-		content.add_child(button("等待按键…" if game.binding_capture==action else caption+"  "+game.binding_name(action),game.capture_binding.bind(action),Color("9abacf"),36))
+	for action in ["left","right","up","down","dash","overdrive","rhythm_a","rhythm_b","rhythm_c","interact","editor","pause"]:
+		var caption={"left":"左移","right":"右移","up":"上移","down":"下移","dash":"冲刺","overdrive":"音乐爆发","rhythm_a":"音乐键1（J）","rhythm_b":"音乐键2（K）","rhythm_c":"音乐键3（L）","interact":"进入补给站","editor":"音序工坊","pause":"暂停"}[action]
+		var control=button("",game.capture_binding.bind(action),Color("9abacf"),36)
+		control.set_meta("caption",caption)
+		binding_buttons[action]=control
+		content.add_child(control)
+	update_binding_labels()
 	content.add_child(button("补看操作教学",func():game.replay_tutorial(); game.close_settings(),Color("a9cdd8"),36))
 	content.add_child(label("星球背景画质",19))
 	var quality=OptionButton.new(); quality.name="BackdropQuality"; quality.custom_minimum_size.y=42
@@ -369,49 +385,4 @@ func settings_screen() -> void:
 	music_credit.meta_clicked.connect(func(url): OS.shell_open(str(url))); content.add_child(music_credit)
 	shell.add_child(button("保存并返回",game.close_settings))
 func results_screen() -> void:
-	var shell=panel(760,minf(850.,get_viewport().get_visible_rect().size.y-48.))
-	var scroll=ScrollContainer.new(); scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.custom_minimum_size.y=minf(770.,get_viewport().get_visible_rect().size.y-128.); shell.add_child(scroll)
-	var content=VBoxContainer.new(); content.add_theme_constant_override("separation",14); content.size_flags_horizontal=Control.SIZE_EXPAND_FILL; scroll.add_child(content)
-	var destination=PLANETS.planet(game.active_planet)
-	if game.endless_run:
-		section_title(content,"无尽演奏 · 本局结束")
-		content.add_child(label("第 %d 波    击破 %d    得分 %d"%[game.wave,game.kills,game.score],24))
-		content.add_child(label("战斗 %d分%02d秒    最高第 %d 波"%[int(game.music.timeline)/60,int(game.music.timeline)%60,game.endless_record.wave],19,UI.MUTED))
-		if not game.endless_rewards.mythic.is_empty():
-			content.add_child(label(game.ENDLESS_REWARDS.title(game.endless_rewards.mythic)+" · 神级装备",20,UI.GOLD))
-		if not game.endless_rewards.owned.is_empty():
-			var earned=label("特殊增益  "+" · ".join(game.endless_rewards.owned.map(game.ENDLESS_REWARDS.title)),16,UI.MUTED)
-			earned.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-			content.add_child(earned)
-		content.add_child(button("原播放顺序再来一局 / R",game.start_endless))
-		content.add_child(button("编辑播放顺序",game.open_endless,UI.ACCENT))
-		content.add_child(button("返回主菜单",game.return_title,UI.MUTED))
-		return
-	section_title(content,destination.name+(" · 航线突破" if game.state=="victory" else " · 信号中断"),str(destination.cleartext) if game.state=="victory" else "")
-	if game.mission.enabled:content.add_child(label("任务：%s  %d/%d · %s"%[str(game.mission.spec().title),game.mission.done,int(game.mission.spec().goal),"完成" if game.mission.complete() else "未完成"],18,UI.GOLD))
-	content.add_child(label("击破 %d   /   得分 %d   /   最佳 %d"%[game.kills,game.score,game.best],24))
-	var progress="完成 %d/%d 项航线目标"%[game.mission.done,int(game.mission.spec().goal)] if game.expedition.enabled else "抵达第 %d 波"%game.wave
-	content.add_child(label("%s  /  完成 %d 次节拍触发"%[progress,game.actual_steps],18,UI.MUTED))
-	content.add_child(label("本局用时 %d分%02d秒（含购物 %.0f秒）"%[int(game.run_total_seconds)/60,int(game.run_total_seconds)%60,game.run_shop_seconds],18,UI.MUTED))
-	if game.expedition.enabled:
-		var timing=game.expedition.timing.seconds
-		content.add_child(label("任务 %.1f 秒   转场 %.1f 秒   购物 %.1f 秒   旗舰 %.1f 秒"%[timing.objective,timing.transit,game.run_shop_seconds,timing.flagship],16,UI.MUTED))
-	content.add_child(label("种子 %d / 承伤 %.1f / %s"%[game.run_seed,game.receipt.received,game.receipt.death_reason if game.state=="defeat" else "奖励已确认 音乐正在收尾"],17,UI.MUTED))
-	var boons: Array=game.loadout.boon_summary()
-	if not boons.is_empty(): content.add_child(label("清波强化  "+" · ".join(boons),17,Color("e7c88d")))
-	for index in range(game.receipt.waves.size()):
-		var record=game.receipt.waves[index]
-		var segment=("旗舰交战" if int(record.wave)==game.wave_count() else "航段 %d"%(index+1)) if game.expedition.enabled else "第%d波"%record.wave
-		content.add_child(label("%s %.1f秒 / 生成%d / 拾取%d / 补给%d"%[segment,record.seconds,record.spawned,record.dust,int(record.get("supply",0))],16,UI.MUTED))
-	var kinds=game.weapon_damage.keys(); kinds.sort_custom(func(a,b):return game.weapon_damage[a]>game.weapon_damage[b])
-	for kind in kinds.slice(0,4):
-		var name=DATA.item(str(kind)).get("name", "连锁效果")
-		content.add_child(label("%s    %d 伤害"%[name,int(game.weapon_damage[kind])],19,UI.MUTED))
-	if game.state=="victory" and game.next_planet()!=game.active_planet:
-		content.add_child(button("下一航线 · "+PLANETS.planet(game.next_planet()).name,game.open_next_planet))
-	else: content.add_child(button("星球航图",game.open_solar_map))
-	var actions=HBoxContainer.new(); actions.add_theme_constant_override("separation",12); content.add_child(actions)
-	var again=button("重试本星球 / R",func():game.open_doctrine_selection(game.active_planet),Color("aab9e1"),48); again.size_flags_horizontal=Control.SIZE_EXPAND_FILL; actions.add_child(again)
-	var harbor=button("返回霓光港",game.enter_hub,Color("7789a1"),48); harbor.size_flags_horizontal=Control.SIZE_EXPAND_FILL; actions.add_child(harbor)
-	content.add_child(button("选择其他星球",game.open_solar_map,Color("83cafa"),40))
+	preload("res://scripts/run_results.gd").new().build(self)

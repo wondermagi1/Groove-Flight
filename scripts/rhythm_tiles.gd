@@ -112,6 +112,11 @@ func _draw() -> void:
 		draw_line(Vector2(x,TOP),Vector2(x,TOP+12.),Color(SKIN.WHITE,.45),1.)
 		draw_line(Vector2(x,key_y()-13.),Vector2(x,key_y()-2.),Color(SKIN.WHITE,.45),1.)
 	_draw_header(now,scale_value,reduced)
+	var burst=game.overdrive.active(now)
+	if burst:
+		for x in [2.,size.x-2.]:
+			draw_line(Vector2(x,TOP),Vector2(x,key_y()+KEY_HEIGHT),Color(SKIN.BURST,.55+.45*game.overdrive_pulse),2.)
+		ink=ink.lerp(SKIN.BURST,.38+.36*game.overdrive_pulse)
 	var hold_progress=[-1.,-1.,-1.]
 	var approach=[0.,0.,0.]
 	var emphasis=0.
@@ -129,6 +134,7 @@ func _draw() -> void:
 			emphasis=maxf(emphasis,1.-smoothstep(0.,1.,distance))
 		if str(note.status) in ["holding","armed"] and float(note.hold)>0.:
 			hold_progress[int(note.track)]=clampf((now-due)/float(note.hold),0.,1.)
+	if burst:emphasis=maxf(emphasis,game.overdrive_pulse)
 	for track in range(3):
 		var pressed=game.rhythm.held(track)
 		var progress=float(hold_progress[track])

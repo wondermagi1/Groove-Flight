@@ -3,6 +3,7 @@ render_mode unshaded;
 // Planet-specific orbital surfaces on the original right-hand silhouette.
 uniform float travel=0.;
 uniform float music_pulse=0.;
+uniform float overdrive=0.;
 uniform vec2 world_position=vec2(0.);
 uniform int planet_style=0;
 uniform vec4 planet_color : source_color=vec4(.6,.3,.95,1.);
@@ -166,6 +167,11 @@ void fragment(){
  vec2 bid=floor(beacons),bp=fract(beacons)-.5;
  float dot_value=exp(-dot(bp,bp)*1700.)*step(.975,hash(bid));
  col+=mix(ice,pink,hash(bid+2.))*dot_value*(.17+music_pulse*.025)*(1.-body);
+ // Only the far stars and the two outer edges respond to the song.
+ if(overdrive>0.){
+  float halo=exp(-dot(bp,bp)*48.)*step(.975,hash(bid))*edge;
+  col+=vec3(.99,.56,.24)*overdrive*(star*.8+dot_value*.62+halo*.28+band*edge*.15)*(1.-body);
+ }
  float vignette=1.-smoothstep(.45,1.22,length(p))*.14;
  COLOR=vec4(max(col*vignette*background_exposure,vec3(0.)),1.);
 }

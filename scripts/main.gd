@@ -77,6 +77,8 @@ var loadout=LOADOUT.new()
 var music
 var standard_music
 var rhythm=RHYTHM.new()
+var overdrive=preload("res://scripts/rhythm_overdrive.gd").new()
+var overdrive_pulse: float=0.
 var mission=MISSION.new()
 var expedition=EXPEDITION.new()
 var rhythm_voices
@@ -276,15 +278,20 @@ func _ready() -> void:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if settings.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
 	apply_audio(not is_preview); apply_background_quality(); ui.refresh()
 
+const DEFAULT_KEYS={
+	"left":[KEY_A,KEY_LEFT],"right":[KEY_D,KEY_RIGHT],"up":[KEY_W,KEY_UP],"down":[KEY_S,KEY_DOWN],
+	"dash":[KEY_SPACE],"overdrive":[KEY_SHIFT],"editor":[KEY_TAB],"pause":[KEY_ESCAPE],
+	"fullscreen":[KEY_F11],"interact":[KEY_F],"rhythm_a":[KEY_J],"rhythm_b":[KEY_K],"rhythm_c":[KEY_L]
+}
+
 func bind_input() -> void:
 	for retired in ["rhythm_d","overload"]:
 		if InputMap.has_action(retired):InputMap.erase_action(retired)
-	for action in ["rhythm_a","rhythm_b","rhythm_c"]:
-		if InputMap.has_action(action):InputMap.action_erase_events(action)
-	for row in [["left",KEY_A,KEY_LEFT],["right",KEY_D,KEY_RIGHT],["up",KEY_W,KEY_UP],["down",KEY_S,KEY_DOWN],["dash",KEY_SPACE],["editor",KEY_TAB],["pause",KEY_ESCAPE],["fullscreen",KEY_F11],["interact",KEY_F],["rhythm_a",KEY_J],["rhythm_b",KEY_K],["rhythm_c",KEY_L]]:
-		if not InputMap.has_action(row[0]): InputMap.add_action(row[0])
-		for index in range(1,row.size()):
-			var key=InputEventKey.new(); key.physical_keycode=row[index]; InputMap.action_add_event(row[0],key)
+	for action in DEFAULT_KEYS:
+		if not InputMap.has_action(action):InputMap.add_action(action)
+		else:InputMap.action_erase_events(action)
+		for code in DEFAULT_KEYS[action]:
+			var key=InputEventKey.new();key.physical_keycode=code;InputMap.action_add_event(action,key)
 func field() -> Rect2:
 	return expedition.bounds() if expedition.enabled else WORLD
 func visible_world() -> Rect2:
@@ -509,6 +516,8 @@ func start_run(seed_value: int=0,planet_id: String="",use_composition: bool=fals
 	if expedition.enabled and state in ["combat","paused","reward","editor","weapon_codex"]:
 		_record_expedition("abandoned")
 	run_shop_seconds=0.; run_total_seconds=0.; wave_supply=0
+	overdrive.reset()
+	overdrive_pulse=0.
 	expedition_shop_tier=1
 	rhythm.reset(0.,true);rhythm_key_down=[false,false,false];rhythm_voices.reset()
 	planet_music.stop();planet_music.stream=null;planet_music.pitch_scale=1.;rhythm_song_loops=0;rhythm_song_raw=0.;rhythm_song_absolute=0.
@@ -1059,6 +1068,7 @@ func show_settings() -> void:
 	if state=="combat": music.hold(true)
 	state="settings"; ui.refresh()
 func close_settings() -> void:
+	binding_capture=""
 	save_settings(); state=previous_state
 	if music==standard_music and state in ["combat","paused"] and not standard_music.is_current(loadout):
 		music.rebuild(loadout); resync_pending()
@@ -1102,6 +1112,7 @@ func rhythm_tick(now: float=-1.) -> void:
 func resolve_rhythm(now: float) -> void:
 	for event in rhythm.advance(now):dispatch_trigger(event)
 func _play_rhythm_feedback(event: Dictionary) -> void:
+	if state=="combat" and rhythm_required():overdrive.judge(event,rhythm.rewards.perfect_chain)
 	if state=="combat" and endless_run:endless_rewards.judge(self,event)
 	if state=="combat" and rhythm_required() and not standard_music.stream_paused and not standard_music._begin_pending:
 		mixer.rhythm_feedback(event)
@@ -1109,6 +1120,9 @@ func set_rhythm_offset(value: float) -> void:
 	settings.rhythm_offset_ms=clampf(value,-150.,150.);rhythm.offset_seconds=float(settings.rhythm_offset_ms)*.001
 	if rhythm_required():resync_pending()
 	save_settings()
+func activate_overdrive() -> bool:
+	if state!="combat" or not rhythm_required() or standard_music._begin_pending or standard_music.stream_paused:return false
+	return overdrive.activate(standard_music.input_time())
 func rhythm_press(track: int,source: String="") -> bool:
 	if state!="combat" or not rhythm_required() or standard_music._begin_pending or standard_music.stream_paused:return false
 	var now=standard_music.input_time()
@@ -1126,6 +1140,17 @@ func _notification(what: int) -> void:
 		for source in rhythm.down.keys():rhythm.release(int(rhythm.down[source]),music.timeline,str(source),false)
 		rhythm_key_down=[false,false,false]
 func _input(event: InputEvent) -> void:
+	if not binding_capture.is_empty() and event is InputEventKey and event.pressed and not event.echo:
+		get_viewport().set_input_as_handled()
+		if event.physical_keycode!=KEY_ESCAPE:
+			if _overdrive_key_conflict(binding_capture,event.physical_keycode):
+				ui.update_binding_labels("按键已占用，请换一个键")
+				return
+			settings.input_bindings[binding_capture]=event.physical_keycode
+			apply_input_bindings();save_settings()
+		binding_capture=""
+		ui.update_binding_labels()
+		return
 	# Releases are global: dragging outside a key or opening a menu cannot leave a hold stuck.
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:rhythm_release("mouse")
 	if event is InputEventScreenTouch and not event.pressed:rhythm_release("touch:%d"%event.index)
@@ -1140,14 +1165,12 @@ func _input(event: InputEvent) -> void:
 		rhythm_key_down[track]=true;rhythm_press(track,source);get_viewport().set_input_as_handled();return
 func _unhandled_input(event: InputEvent) -> void:
 	if is_preview: return
-	if not binding_capture.is_empty() and event is InputEventKey and event.pressed and not event.echo:
-		if event.physical_keycode!=KEY_ESCAPE:
-			settings.input_bindings[binding_capture]=event.physical_keycode; apply_input_bindings(); save_settings()
-		binding_capture=""; ui.refresh(); get_viewport().set_input_as_handled(); return
 	if event is InputEventKey and event.echo: return
 	if event.is_action_pressed("fullscreen"):
 		settings.fullscreen=DisplayServer.window_get_mode()!=DisplayServer.WINDOW_MODE_FULLSCREEN
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if settings.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED); save_settings()
+	elif event.is_action_pressed("overdrive") and activate_overdrive():
+		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("interact") and expedition.enabled:
 		if state=="combat" and open_expedition_dock(): get_viewport().set_input_as_handled()
 		elif state=="reward" and continue_wave(): get_viewport().set_input_as_handled()
@@ -1236,6 +1259,9 @@ func _process(delta: float) -> void:
 	_sync_screen_music()
 	background.set_shader_parameter("travel",music.timeline*.15 if state in ["combat","editor","reward","paused"] else float(Time.get_ticks_msec())*.00015)
 	background.set_shader_parameter("music_pulse",music.pulse()*float(settings.background_motion) if state=="combat" else 0.)
+	var boosted=state=="combat" and overdrive.active(music.timeline)
+	overdrive_pulse=overdrive.pulse(rhythm.notes,music.timeline) if boosted and not settings.reduced_fx else 0.
+	background.set_shader_parameter("overdrive",(.38+.62*overdrive_pulse)*float(settings.background_motion) if boosted else 0.)
 	if results_tail>0. and Time.get_ticks_msec()*.001>results_tail:
 		music.volume_db=move_toward(music.volume_db,-55.,delta*24.)
 		if music.volume_db<=-54.: music.stop(); music._running=false; results_tail=-1.
@@ -2140,6 +2166,8 @@ func check_wave() -> void:
 func finish_run(won: bool) -> void:
 	if state!="combat" or is_preview: return
 	if free_music_run: return_to_composer(); return
+	# A key released over the results must not turn an unfinished hold into a miss.
+	rhythm.down.clear()
 	if won:
 		for item in pickups: collect_pickup(item,false)
 		pickups.clear()
@@ -2251,6 +2279,8 @@ func _draw() -> void:
 	_draw_flight_trail()
 	var opacity=.45 if invulnerable>0 and invulnerable<=.8 and int(invulnerable*20)%2==0 else 1.
 	if state=="combat" and rhythm_required():
+		if overdrive.active(music.timeline):
+			RHYTHM_SKIN.overdrive_wings(self,player,facing.angle(),overdrive_pulse,bool(settings.reduced_fx))
 		RHYTHM_SKIN.volley_glint(self,player,facing.angle(),music.timeline-rhythm.last_volley_at,rhythm.score.ratio>1.,bool(settings.reduced_fx))
 	ART.draw_ship(self,player,16.,facing.angle(),selected_ship,pulse,opacity,engine_thrust)
 	shield_renderer.update_state(player,music.timeline,player_guard_until-music.timeline,player_guard_started,shield_points>0 and music.timeline<shield_until,bool(settings.reduced_fx))
@@ -2389,6 +2419,10 @@ func dispatch_trigger(trigger: Dictionary) -> void:
 		trigger=trigger.duplicate(true);trigger.count=scaled;trigger.rhythm_count_scaled=true
 		trigger.rhythm_full_count=full;trigger.rhythm_ratio=ratio
 		if endless_run:endless_rewards.adjust_salvo(self,trigger,track,C.GROWTH.count_limit(C.item(str(trigger.kind))))
+		# Apply once at the scheduled song landing. Projectiles keep their launch
+		# damage across expiry and secondary hits never apply this multiplier again.
+		if overdrive.active(float(trigger.deadline)):
+			trigger.damage*=1.+overdrive.BONUS_PERCENT*.01
 	fire_log.append({"step":posmod(int(trigger.serial),8),"track":trigger.get("track",0),"uid":trigger.uid,"serial":trigger.serial,"deadline":trigger.deadline,"actual":music.timeline,"kind":trigger.kind,"voice":trigger.voice,"pitch":trigger.get("pitch",0),"cadence_step":trigger.get("cadence_step",0),"cadence_scale":trigger.get("cadence_scale",1.),"pilot":trigger.get("pilot",""),"repeat_index":trigger.get("repeat_index",0),"event_id":trigger.event_id})
 	fire_log.back().count=int(trigger.get("count",0));fire_log.back().full_count=int(trigger.get("rhythm_full_count",trigger.get("count",0)))
 	fire_log.back().rhythm_ratio=float(trigger.get("rhythm_ratio",1.))
@@ -2433,6 +2467,7 @@ func update_tutorial() -> void:
 		tutorial_active=false; settings.tutorial_done=true; save_settings(); return
 	var movement=" / ".join([binding_name("up"),binding_name("left"),binding_name("down"),binding_name("right")])
 	var tips=[movement+" 移动 · "+binding_name("rhythm_a")+" / "+binding_name("rhythm_b")+" / "+binding_name("rhythm_c")+" 跟随背景音乐谱面","Perfect100／优秀80／一般40／Miss0 · 每6秒总成绩决定下一段弹量",binding_name("editor")+" 打开三轨音序工坊 · 武器保留充能与音乐点自动齐射",binding_name("dash")+" 冲刺穿过缺口"]
+	if tutorial_stage==3:tips[3]+=" · Perfect 蓄满后按 "+binding_name("overdrive")+" 开启音乐爆发"
 	notice=tips[tutorial_stage]; notice_until=INF
 
 func apply_input_bindings() -> void:
@@ -2442,14 +2477,30 @@ func apply_input_bindings() -> void:
 		if not InputMap.has_action(str(action)): continue
 		var code=int(settings.input_bindings[action])
 		if code<=0: continue
-		InputMap.action_erase_events(str(action))
-		var key=InputEventKey.new(); key.physical_keycode=code; InputMap.action_add_event(str(action),key)
+		_bind_key(str(action),code)
+	# A V92.5 player may already use Shift for dash or a piano lane.
+	var current=InputMap.action_get_events("overdrive")[0].physical_keycode
+	if _overdrive_key_conflict("overdrive",current):
+		for code in [KEY_SHIFT,KEY_E,KEY_Q]+range(KEY_A,KEY_Z+1):
+			if not _overdrive_key_conflict("overdrive",code):
+				_bind_key("overdrive",code)
+				settings.input_bindings.overdrive=code
+				break
+func _bind_key(action: String,code: int) -> void:
+	InputMap.action_erase_events(action)
+	var key=InputEventKey.new();key.physical_keycode=code;InputMap.action_add_event(action,key)
+func _overdrive_key_conflict(action: String,code: int) -> bool:
+	for other in DEFAULT_KEYS:
+		if other==action or (action!="overdrive" and other!="overdrive"):continue
+		for event in InputMap.action_get_events(other):
+			if event is InputEventKey and event.physical_keycode==code:return true
+	return false
 func binding_name(action: String) -> String:
 	for event in InputMap.action_get_events(action):
 		if event is InputEventKey: return OS.get_keycode_string(event.physical_keycode)
 	return "未绑定"
 func capture_binding(action: String) -> void:
-	binding_capture=action; ui.refresh()
+	binding_capture=action;ui.update_binding_labels()
 
 func resync_pending() -> void:
 	pending_triggers.clear()
