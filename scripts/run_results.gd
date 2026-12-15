@@ -195,6 +195,8 @@ func _damage(parent: Control) -> void:
 
 func _details(content: Control) -> void:
 	var details=_column(content,6)
+	if not game.achievements.recent.is_empty():
+		_line(details,"新成就    "+"  ·  ".join(game.achievements.recent),17,UI.GOLD)
 	if game.endless_run:
 		var events=game.endless_events
 		if events.attempted>0:_line(details,"随机事件完成 %d / %d    ·    事件星屑 +%d"%[events.completed,events.attempted,events.bonus_dust],17,UI.GOLD)

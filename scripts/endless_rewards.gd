@@ -24,6 +24,10 @@ const MYTHICS={
 	"gravity_spool":["引潮线圈","星屑吸取半径扩大 60%。累计拾取 10 枚星屑，释放命中至多 5 架普通敌机的脉冲。冷却 8 秒。"],
 	"phase_lattice":["相位晶格","相邻两次齐射来自不同音轨时，本次齐射伤害提高 18%。冷却 3 秒。"],
 }
+const RESERVES={
+	"reserve_stars":["远航补给","立即获得 60 星屑。仅在剩余增益不足三种时出现。"],
+	"reserve_repair":["战地维修","恢复 5 点生命，未用的维修量每点折算 8 星屑。"],
+}
 
 var owned: Array[String]=[]
 var mythic=""
@@ -41,10 +45,10 @@ var last_track=-1
 var reprise_window=-1
 
 static func title(id: String) -> String:
-	return str(BUFFS.get(id,MYTHICS.get(id,["",""]))[0])
+	return str(BUFFS.get(id,MYTHICS.get(id,RESERVES.get(id,["",""])))[0])
 
 static func description(id: String) -> String:
-	return str(BUFFS.get(id,MYTHICS.get(id,["",""]))[1])
+	return str(BUFFS.get(id,MYTHICS.get(id,RESERVES.get(id,["",""])))[1])
 
 func reset() -> void:
 	owned.clear()
@@ -59,10 +63,11 @@ func reset() -> void:
 	reprise_window=-1
 	last_track=-1
 
-func offer_wave(wave: int,rng: RandomNumberGenerator) -> void:
+func offer_wave(wave: int,rng: RandomNumberGenerator,tracks: int=3) -> void:
 	offers.clear()
 	if wave<3 or wave%3!=0:return
 	var pool: Array=MYTHICS.keys() if wave%6==0 else BUFFS.keys()
+	if tracks<2:pool.erase("phase_lattice")
 	if wave%6==0 and not mythic.is_empty():
 		offers.append(mythic)
 		pool.erase(mythic)
@@ -73,12 +78,22 @@ func offer_wave(wave: int,rng: RandomNumberGenerator) -> void:
 		var index=rng.randi_range(0,pool.size()-1)
 		offers.append(pool[index])
 		pool.remove_at(index)
+	# Once all twelve are owned, the ordinary three paths take over.
+	if not offers.is_empty() and offers.size()<3:
+		for id in RESERVES:
+			if offers.size()==3:break
+			offers.append(id)
 
 func choose(game,index: int) -> bool:
 	if not game.endless_run or game.state!="reward" or index<0 or index>=offers.size():return false
 	var id=offers[index]
 	offers.clear()
-	if BUFFS.has(id):
+	if id=="reserve_stars":game.dust+=60
+	elif id=="reserve_repair":
+		var restored=minf(5.,maxf(0.,game.stats_snapshot.max_health-game.health))
+		_heal(game,restored)
+		game.dust+=roundi((5.-restored)*8.)
+	elif BUFFS.has(id):
 		owned.append(id)
 		if id=="supply_cache":game.dust+=38
 	elif id!=mythic:

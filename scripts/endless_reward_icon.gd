@@ -79,7 +79,7 @@ func _draw() -> void:
 			for y in [-9., 0., 9.]:
 				_facet([Vector2(-16,y), Vector2(-8,y-4), Vector2(8,y-4), Vector2(16,y), Vector2(8,y+4), Vector2(-8,y+4)], glint, .17 if y != 0. else .41)
 			_stroke([Vector2(-8,-13), Vector2(-2,-4), Vector2(8,4), Vector2(5,13)], _ink, 1.65)
-		"field_medkit":
+		"field_medkit","reserve_repair":
 			_facet([Vector2(-17,-7), Vector2(-12,-12), Vector2(12,-12), Vector2(17,-7), Vector2(17,12), Vector2(-17,12)], glint, .23)
 			_stroke([Vector2(-6,-13), Vector2(-6,-17), Vector2(6,-17), Vector2(6,-13)], _ink, 1.7)
 			_stroke([Vector2(-7,1), Vector2(7,1)], glint, 4.)
@@ -113,7 +113,7 @@ func _draw() -> void:
 			_facet([Vector2(5,-14), Vector2(15,-8), Vector2(12,8), Vector2(0,16), Vector2(5,4), Vector2(1,0)], glint, .21)
 			_spark(Vector2(16,9), 4.0, _ink)
 			_spark(Vector2(-14,15), 3.5, _ink)
-		"supply_cache":
+		"supply_cache","reserve_stars":
 			_facet([Vector2(-17,-5), Vector2(0,-11), Vector2(17,-5), Vector2(17,12), Vector2(-17,12)], glint, .31)
 			_stroke([Vector2(-17,-3), Vector2(0,3), Vector2(17,-3)], _ink, 1.9)
 			_spark(Vector2(0,3), 5.8, glint)

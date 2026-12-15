@@ -103,7 +103,7 @@ func title_screen() -> void:
 	var entries=[
 		["hub","进入霓光港"],["solar","星球航图"],["endless","无尽演奏"],
 		["hangar","机库与驾驶员"],["talents","舰装天赋   ·   %d 点可用"%(game.talent_points()-game.talent_selection.size())],
-		["codex","武器图鉴"],["settings","设置"],["quit","退出"]]
+		["codex","武器图鉴与成就   ·   %d / %d"%[game.achievements.unlocked.size(),game.achievements.total_count()]],["settings","设置"],["quit","退出"]]
 	for entry in entries:
 		var id: String=entry[0]
 		var row=Button.new(); row.name="TitleEntry"+id.capitalize(); row.text=entry[1]
@@ -242,7 +242,65 @@ func reward_screen() -> void:
 	if game.endless_run and not game.endless_rewards.offers.is_empty():
 		_endless_reward_screen()
 		return
+	if game.endless_run and not game.reward_taken and not game.rewards.is_empty():
+		_endless_boon_screen()
+		return
 	arsenal_screen("shop")
+
+func _endless_boon_screen() -> void:
+	var view=get_viewport().get_visible_rect().size
+	var content=panel(minf(1080.,view.x-32.),minf(480.,view.y-32.))
+	content.name="EndlessBoonChoices"
+	var top=HBoxContainer.new()
+	content.add_child(top)
+	var heading=label("第 %d 波  ·  选择一项强化"%game.wave,26)
+	heading.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	top.add_child(heading)
+	top.add_child(label("生命 %.1f / %d     ✦ %d"%[game.health,game.loadout.max_health,game.dust],18,UI.GOLD))
+	var cards=HBoxContainer.new()
+	cards.add_theme_constant_override("separation",14)
+	cards.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	content.add_child(cards)
+	for i in game.rewards.size():
+		var entry: Dictionary=game.rewards[i]
+		var card=Button.new()
+		card.name="WaveBoon_%d"%i
+		card.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		card.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+		style_button(card,entry.color)
+		card.pressed.connect(game.choose_boon.bind(i))
+		cards.add_child(card)
+		var parts=VBoxContainer.new()
+		card.add_child(parts)
+		parts.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT,Control.PRESET_MODE_MINSIZE,15)
+		parts.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		parts.alignment=BoxContainer.ALIGNMENT_CENTER
+		parts.add_theme_constant_override("separation",8)
+		var group=str(entry.tag)
+		if entry.temporary:group+="    ·    仅下一波"
+		elif entry.limit>0:group+="    ·    %d / %d 层"%[entry.count,entry.limit]
+		var category=label(group,15,entry.color)
+		category.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		parts.add_child(category)
+		var icon=preload("res://scripts/endless_reward_icon.gd").new()
+		icon.custom_minimum_size=Vector2(76.,76.)
+		icon.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
+		icon.configure(entry.icon,entry.color)
+		parts.add_child(icon)
+		for line in [[entry.title,23,UI.TEXT],[entry.detail,17,entry.color],[entry.before+"   →   "+entry.after,24,UI.TEXT],[entry.note,15,UI.MUTED]]:
+			var caption=label(line[0],line[1],line[2])
+			caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+			caption.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+			parts.add_child(caption)
+	var bottom=HBoxContainer.new()
+	content.add_child(bottom)
+	var hint=label("选好后进入补给站    ·    本波补给 +%d 星屑"%game.wave_supply,16,UI.MUTED)
+	hint.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	bottom.add_child(hint)
+	var redraw=button("本波已换选" if game.boon_redrawn else "免费换一组  ·  1 次",game.redraw_endless_boons,UI.CYAN,44)
+	redraw.name="RedrawBoons"
+	redraw.disabled=game.boon_redrawn
+	bottom.add_child(redraw)
 
 func _endless_reward_screen() -> void:
 	var view=get_viewport().get_visible_rect().size

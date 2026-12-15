@@ -8,6 +8,7 @@ const CLOCK=preload("res://scripts/music_clock.gd")
 const PATHS=preload("res://scripts/build_paths.gd")
 const GROWTH=preload("res://scripts/projectile_growth.gd")
 const BALANCE=preload("res://scripts/run_balance.gd")
+const ENDLESS=preload("res://scripts/endless_progression.gd")
 const TRACKS=3
 const STEPS=8
 const SEQUENCE_LOOP_SECONDS=1.5
@@ -61,6 +62,7 @@ var modules: Array=[]
 var slots: Array[int]=[]
 var perks: Dictionary={}
 var boons: Dictionary={}
+var endless_grants: Dictionary={}
 var attribute_grants: Dictionary={}
 var next_uid: int=1
 var damage_scale: float=1.
@@ -93,6 +95,7 @@ func item_allowed(id: String) -> bool:
 func _row(id: String) -> Dictionary: return _catalog.get(id,{})
 func reset() -> void:
 	phrase_offsets.clear()
+	endless_grants.clear()
 	modules.clear(); slots.resize(TRACKS*STEPS); slots.fill(-1); perks.clear(); boons.clear(); attribute_grants.clear()
 	next_uid=1; damage_scale=1.; echo_repeat=false; _base_health=10; _base_extra=0; _fleet_stats.clear()
 	if audio_guard_enabled: set_starters([])
@@ -286,6 +289,9 @@ func _base_stats() -> Dictionary:
 	var starting=DOCTRINES.starting_attributes(doctrine_id)
 	for key in starting: result[key]+=float(starting[key])
 	for key in attribute_grants: result[key]+=float(attribute_grants[key])
+	for key in endless_grants:
+		var grant=endless_grants[key]
+		result[key]+=float(grant.value)+float(grant.temporary)
 	for boon in WAVE_BOONS:
 		if str(boon.get("operation","add"))=="multiply_once": continue
 		var count=int(boons.get(str(boon.id),0))
@@ -310,6 +316,9 @@ func _stats_for(uid: int,serial: int,sources: Array) -> Dictionary:
 func stats() -> Dictionary: return _stats_for(-1,-1,_rules())
 func stat_sources(key: String) -> Array[Dictionary]:
 	var result: Array[Dictionary]=[]
+	if endless_grants.has(key):
+		var grant=endless_grants[key]
+		result.append({"uid":-202,"name":"无尽强化 · "+str(grant.name),"value":grant.value+grant.temporary,"scope":"run","condition":"always","target":"","slot":-1,"level":1,"active":true})
 	var starting=DOCTRINES.starting_attributes(doctrine_id)
 	if starting.has(key): result.append({"uid":-200,"name":"实弹流开局","value":float(starting[key]),"scope":"run","condition":"always","target":"","slot":-1,"level":1,"active":true})
 	if attribute_grants.has(key): result.append({"uid":-201,"name":"波末倍率已结算加成","value":float(attribute_grants[key]),"scope":"run","condition":"always","target":"","slot":-1,"level":1,"active":true})
@@ -477,8 +486,9 @@ static func weapon_shop_rarity(wave: int) -> int:
 	# Weapon variety opens earlier;nonweapon rarity keeps its existing curve.
 	return clampi(wave,1,3)
 
-func make_shop(rng: RandomNumberGenerator,wave: int,excluded: Array=[],weapon_count: int=3,item_count: int=3,price_scale: float=1.,featured_item: String="",expedition_planet: int=-1) -> Array[Dictionary]:
+func make_shop(rng: RandomNumberGenerator,wave: int,excluded: Array=[],weapon_count: int=3,item_count: int=3,price_scale: float=1.,featured_item: String="",expedition_planet: int=-1,endless: bool=false,open_slots: Array=[]) -> Array[Dictionary]:
 	var pool: Array=[]; var result: Array[Dictionary]=[]
+	var tags=ENDLESS.equipment(self) if endless else {}
 	var max_rarity=clampi(wave,1,3) if expedition_planet>=0 else clampi(1+floori(float(maxi(wave,1)-1)/3.),1,3)
 	var weapon_rarity=weapon_shop_rarity(wave)
 	if not doctrine_id.is_empty():
@@ -493,6 +503,7 @@ func make_shop(rng: RandomNumberGenerator,wave: int,excluded: Array=[],weapon_co
 		if int(row.rarity)<=(weapon_rarity if str(row.category)=="weapon" else max_rarity) and not excluded.has(str(row.id)):
 			if bool(row.get("unique",false)) and modules.any(func(module): return str(module.kind)==str(row.id)): continue
 			if audio_guard_enabled and not C.is_item_available(str(row.id)): continue
+			if endless and not ENDLESS.usable(row,tags):continue
 			pool.append(row)
 	var luck=float(stats().luck)
 	var owned: Array=[]
@@ -508,12 +519,16 @@ func make_shop(rng: RandomNumberGenerator,wave: int,excluded: Array=[],weapon_co
 		var wants_weapon=result.size()<weapon_count
 		var candidates: Array[int]=[]; var total=0.
 		var preferred: Array[int]=[]
-		var mechanism_bag=result.size()==weapon_count and wave>=2 and rng.randf()<.75
-		var survival_bag=result.size()==weapon_count+1 and rng.randf()<.65
+		var mechanism_bag=not endless and result.size()==weapon_count and wave>=2 and rng.randf()<.75
+		var survival_bag=not endless and result.size()==weapon_count+1 and rng.randf()<.65
+		var slot=result.size() if wants_weapon else 3+result.size()-weapon_count
+		if endless and result.size()<open_slots.size():slot=open_slots[result.size()]
 		for candidate in range(pool.size()):
 			if (str(pool[candidate].category)=="weapon")!=wants_weapon: continue
 			candidates.append(candidate)
-			if wave==1 and expedition_planet>=0 and result.size() in [0,weapon_count]:
+			if endless:
+				if ENDLESS.preferred(pool[candidate],slot,wave,tags):preferred.append(candidate)
+			elif wave==1 and expedition_planet>=0 and result.size() in [0,weapon_count]:
 				var row: Dictionary=pool[candidate]
 				var budget=roundi(BALANCE.expedition_supply(expedition_planet,1)*.42)
 				if (wants_weapon or row.category=="defense") and BALANCE.expedition_price(row,wave,expedition_planet)<=budget:
@@ -534,6 +549,7 @@ func make_shop(rng: RandomNumberGenerator,wave: int,excluded: Array=[],weapon_co
 		for candidate in candidates:
 			var row: Dictionary=pool[candidate]
 			var weight=(1.+float(row.rarity)*luck*.04)*PATHS.affinity(str(row.id),owned)
+			if endless and owned.has(row.id) and bool(row.get("refinable",true)):weight*=1.65
 			if wants_weapon and not displayed_classes.is_empty() and not displayed_classes.has(str(row.get("visual_class",""))): weight*=2.25
 			weights.append(weight);total+=weight
 		var roll=rng.randf()*total; var index=candidates[-1]
@@ -543,6 +559,7 @@ func make_shop(rng: RandomNumberGenerator,wave: int,excluded: Array=[],weapon_co
 		var row: Dictionary=pool[index]; pool.remove_at(index)
 		if wants_weapon: displayed_classes[str(row.get("visual_class",""))]=true
 		var price=BALANCE.expedition_price(row,wave,expedition_planet) if expedition_planet>=0 else maxi(1,roundi(float(row.cost)*(1.+.025*maxi(0,wave-1))*maxf(.01,price_scale)))
+		if endless:price=ENDLESS.price(row,wave)
 		result.append({"id":str(row.id),"price":price,"sold":false,"locked":false})
 	return result
 func buy(offer: Dictionary,dust: int) -> Dictionary:
@@ -621,6 +638,8 @@ func add_boon(id: String,expedition: bool=false) -> bool:
 
 func boon_summary() -> Array[String]:
 	var result: Array[String]=[]
+	for grant in endless_grants.values():
+		result.append("%s ×%d%s"%[grant.name,grant.count," · 临时强化" if grant.temporary>0. else ""])
 	for boon in WAVE_BOONS:
 		var count=int(boons.get(str(boon.id),0))
 		if count>0: result.append(("%s（%d次）" if str(boon.get("operation","add"))=="multiply_once" else "%s ×%d") % [str(boon.name),count])
@@ -640,6 +659,7 @@ func take(reward: Dictionary) -> bool:
 
 func clone():
 	var copy=get_script().new()
+	copy.endless_grants=endless_grants.duplicate(true)
 	copy.phrase_offsets=phrase_offsets.duplicate(true)
 	copy.modules=modules.duplicate(true); copy.slots.assign(slots); copy.next_uid=next_uid
 	copy.perks=perks.duplicate(true); copy.boons=boons.duplicate(true); copy.attribute_grants=attribute_grants.duplicate(true); copy.damage_scale=damage_scale; copy.echo_repeat=echo_repeat

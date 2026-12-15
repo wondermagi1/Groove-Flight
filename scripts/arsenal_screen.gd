@@ -33,6 +33,8 @@ var panel_rects: Dictionary = {}
 var inventory_drop
 var font: SystemFont
 var lab_status: Label
+var lab_image: TextureRect
+var lab_start: Button
 var lab_mutes: Array=[]
 
 class ModuleCard:
@@ -335,6 +337,11 @@ func _build_top(view: Vector2) -> void:
 		currency_label = _label("", 23, Color("f0d49c"))
 		currency_label.position = Vector2(232, 24)
 		content.add_child(currency_label)
+		if mode=="shop" and game.get("endless_run") and not game.wave_choice.is_empty():
+			var choice=_label("本波已选    "+game.wave_choice,17,Color("8ed7bf"))
+			choice.position=Vector2(490,28)
+			choice.name="WaveChoice"
+			content.add_child(choice)
 	var toggles := HBoxContainer.new()
 	toggles.position = Vector2(24,_combat_toolbar_y() if mode=="combat" else 70.)
 	toggles.add_theme_constant_override("separation", 6)
@@ -603,7 +610,11 @@ func _build_buffs(rect: Rect2) -> void:
 			column.add_child(received)
 	var boon_text: Array=game.loadout.boon_summary() if game.loadout.has_method("boon_summary") else []
 	if not boon_text.is_empty():
-		var boon_banner=_label("航段强化 · "+" · ".join(boon_text),15,Color("e7c88d"))
+		var compact=bool(game.get("endless_run"))
+		var boon_banner=_label("本局强化  %d 种   ·   移入查看"%boon_text.size() if compact else "航段强化 · "+" · ".join(boon_text),15,Color("e7c88d"))
+		if compact:
+			boon_banner.mouse_filter=Control.MOUSE_FILTER_PASS
+			boon_banner.tooltip_text="\n".join(boon_text)
 		boon_banner.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		column.add_child(boon_banner)
 	var scroll := ScrollContainer.new()
@@ -956,6 +967,9 @@ func _update_sequence_cursor() -> void:
 	for index in range(step_lights.size()):
 		if is_instance_valid(step_lights[index]): step_lights[index].set_active(index % 8 == step)
 func _update_live() -> void:
+	if is_instance_valid(lab_image) and is_instance_valid(game.lab):
+		lab_image.visible=game.lab.active
+		lab_start.visible=not game.lab.active
 	for index in range(lab_mutes.size()):
 		if is_instance_valid(lab_mutes[index]): lab_mutes[index].text=("静音 " if bool(game.standard_music.track_mutes[index]) else "有声 ")+char(65+index)
 	if is_instance_valid(lab_status) and is_instance_valid(game.get("lab")): lab_status.text=game.lab.status+("\n"+game.lab.comparison if not game.lab.comparison.is_empty() else "")
@@ -986,10 +1000,19 @@ func _build_lab(rect: Rect2) -> void:
 	var presets=OptionButton.new(); presets.add_item("当前配装")
 	for path in game.PATHS.PATHS: presets.add_item(str(path.name)+" 蓝图")
 	presets.select(game.lab.sample_path+1); presets.item_selected.connect(game.lab.select_sample); column.add_child(presets)
-	var image=TextureRect.new(); image.texture=game.lab.viewport.get_texture()
-	image.custom_minimum_size=Vector2(0,maxf(95.,rect.size.y-205.)); image.size_flags_vertical=Control.SIZE_EXPAND_FILL
-	image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE; image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	column.add_child(image)
+	# A disabled SubViewport has no valid first frame. Do not sample its
+	# uninitialised render target while deciding whether to preview a loadout.
+	var height=maxf(95.,rect.size.y-205.)
+	lab_image=TextureRect.new(); lab_image.texture=game.lab.viewport.get_texture()
+	lab_image.custom_minimum_size=Vector2(0,height); lab_image.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	lab_image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE; lab_image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	lab_image.visible=game.lab.active
+	column.add_child(lab_image)
+	lab_start=_button("▷   开始试射",game.lab.toggle_pause,UI.CYAN,height)
+	lab_start.name="LabStart"
+	lab_start.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	lab_start.visible=not game.lab.active
+	column.add_child(lab_start)
 	var controls=HBoxContainer.new(); controls.add_theme_constant_override("separation",4); column.add_child(controls)
 	controls.add_child(_button("播放/暂停",game.lab.toggle_pause,Color("a9d8df"),26))
 	controls.add_child(_button("重播",game.lab.replay,Color("a9d8df"),26))

@@ -103,9 +103,13 @@ var endless_run=false
 var endless_order: Array[String]=["mercury"]
 var endless_playlist=PLAYLIST.new()
 var endless_rewards=ENDLESS_REWARDS.new()
+const PROGRESSION=preload("res://scripts/endless_progression.gd")
+var boon_redrawn=false
+var wave_choice=""
 var endless_pursuit=preload("res://scripts/endless_pursuit.gd").new()
 var endless_events=preload("res://scripts/endless_events.gd").new()
 var endless_record={"wave":0,"score":0,"seconds":0.}
+var achievements=preload("res://scripts/flight_achievements.gd").new()
 var composer_autosave: Timer
 var audio_transcriber
 var composer_recognition: Dictionary={}
@@ -336,7 +340,16 @@ func load_settings() -> void:
 	restore_planet_progress(config)
 	talent_selection=TALENTS.clean(config.get_value("fleet","talents",[]),talent_points())
 	endless_order=PLAYLIST.clean(config.get_value("endless","order",["mercury"]))
-	endless_record={"wave":maxi(0,int(config.get_value("endless","wave",0))),"score":maxi(0,int(config.get_value("endless","score",0))),"seconds":maxf(0.,float(config.get_value("endless","seconds",0.)))}
+	restore_endless_record(config)
+	achievements.restore(config,self)
+
+func restore_endless_record(config: ConfigFile) -> void:
+	endless_record={"wave":0,"score":0,"seconds":0.}
+	for key in endless_record:
+		var number=config.get_value("endless",key,0)
+		if not (number is int or number is float) or not is_finite(float(number)) or number<0:continue
+		if key=="seconds":endless_record[key]=float(number)
+		elif number<=999999999 and number==int(number):endless_record[key]=int(number)
 
 func planet_record(id: String) -> Dictionary:
 	var result={"attempts":0,"clears":0,"best_score":0,"best_time":0.,"hard_attempts":0,"hard_clears":0,"hard_best_score":0,"hard_best_time":0.,"last_result":""}
@@ -386,7 +399,12 @@ func save_settings() -> void:
 	config.set_value("endless","order",endless_order.duplicate())
 	for key in endless_record:config.set_value("endless",key,endless_record[key])
 	store_planet_progress(config)
+	achievements.store(config)
 	config.save("user://settings.cfg")
+
+func _checkpoint_achievements() -> void:
+	if state in ["combat","paused","reward","editor","weapon_codex"] and achievements.observe(self):
+		save_settings()
 func apply_audio(update_levels: bool=true) -> void:
 	AUDIO.ensure_buses()
 	if update_levels: AUDIO.apply(settings)
@@ -516,6 +534,8 @@ func _endless_track_finished() -> void:
 func start_run(seed_value: int=0,planet_id: String="",use_composition: bool=false,use_endless: bool=false) -> void:
 	if not planet_id.is_empty() and not is_planet_unlocked(planet_id):return
 	if use_endless and PLAYLIST.clean(endless_order).is_empty():return
+	_checkpoint_achievements()
+	achievements.begin_run()
 	if expedition.enabled and state in ["combat","paused","reward","editor","weapon_codex"]:
 		_record_expedition("abandoned")
 	run_shop_seconds=0.; run_total_seconds=0.; wave_supply=0
@@ -535,6 +555,8 @@ func start_run(seed_value: int=0,planet_id: String="",use_composition: bool=fals
 	free_music_run=use_composition; music=composer_player if use_composition else standard_music
 	endless_run=use_endless and not use_composition
 	endless_rewards.reset()
+	boon_redrawn=false
+	wave_choice=""
 	if endless_run:endless_playlist.reset(endless_order)
 	rhythm.playlist=endless_playlist if endless_run else null
 	if not planet_id.is_empty():
@@ -611,7 +633,9 @@ func _endless_rules(index: int) -> Dictionary:
 	var late=clampi(index-6,0,24)
 	rules.accent=Color("aa9aea")
 	rules.sky_tint=Color("151729")
-	rules.hp_scale=(1.+.072*rank+.025*late)*(1.18 if difficulty>0 else 1.)
+	# Ordinary hulls already use the campaign's HP table through wave seven.
+	# Keep a single, continuous Endless curve instead of multiplying both.
+	rules.hp_scale=(1.+.105*rank+.055*late)*(1.18 if difficulty>0 else 1.)
 	rules.damage=(1.+.032*rank+.008*late)*(1.14 if difficulty>0 else 1.)
 	rules.enemy_speed=(1.+.012*rank+.003*late)*(1.05 if difficulty>0 else 1.)
 	rules.drop_scale=1.
@@ -911,7 +935,7 @@ func toggle_all_panels() -> void:
 func open_editor() -> void:
 	if free_music_run: pause_game(); return
 	if state not in ["combat","reward"]: return
-	if endless_run and not endless_rewards.offers.is_empty():return
+	if endless_run and state=="reward" and (not endless_rewards.offers.is_empty() or not rewards.is_empty()):return
 	editor_return=state
 	if state=="combat": editing_changed=false
 	state="editor"; selected_uid=-1; music.hold(true); ui.refresh()
@@ -919,8 +943,9 @@ func open_editor() -> void:
 func open_weapon_codex() -> void:
 	if is_instance_valid(weapon_codex_overlay):
 		return
+	_checkpoint_achievements()
 	weapon_codex_return_state=state
-	weapon_codex_music_was_held=music.stream_paused
+	weapon_codex_music_was_held=music.stream_paused or state in ["editor","reward","paused"]
 	state="weapon_codex"
 	music.hold(true)
 	weapon_codex_overlay=WEAPON_CODEX.new()
@@ -969,8 +994,11 @@ func buy_offer(index: int) -> bool:
 func shop_reroll() -> bool:
 	if state!="reward" or dust<shop_reroll_cost: return false
 	var locked: Array=[]
-	for offer in shop_offers:
+	var open_slots: Array=[]
+	for i in shop_offers.size():
+		var offer=shop_offers[i]
 		if bool(offer.get("locked",false)) and not bool(offer.get("sold",false)): locked.append(offer.duplicate(true))
+		else:open_slots.append(i)
 	if locked.size()==shop_offers.size(): return false
 	var excluded: Array=[]
 	for offer in locked: excluded.append(str(offer.id))
@@ -979,8 +1007,8 @@ func shop_reroll() -> bool:
 		if str(C.item(str(offer.id)).category)=="weapon": locked_weapons+=1
 	var planet_index=int(PLANETS.planet(active_planet).index)
 	var tier=expedition_shop_tier if expedition.enabled else wave
-	var price=1.95 if endless_run else BALANCE.price_scale(planet_index)
-	var pool=loadout.make_shop(rng,tier,excluded,maxi(0,3-locked_weapons),maxi(0,3-(locked.size()-locked_weapons)),price,"",planet_index if expedition.enabled else -1)
+	var price=BALANCE.price_scale(planet_index)
+	var pool=loadout.make_shop(rng,tier,excluded,maxi(0,3-locked_weapons),maxi(0,3-(locked.size()-locked_weapons)),price,"",planet_index if expedition.enabled else -1,endless_run,open_slots)
 	var replacement: Array=[]
 	for i in range(6):
 		var offer: Dictionary=shop_offers[i] if i<shop_offers.size() else {}
@@ -991,7 +1019,10 @@ func shop_reroll() -> bool:
 				if (str(C.item(str(pool[candidate].id)).category)=="weapon")== (i<3): next=candidate; break
 			if next<0: return false
 			replacement.append(pool[next]); pool.remove_at(next)
-	dust-=shop_reroll_cost; shop_reroll_cost+=BALANCE.expedition_reroll(planet_index) if expedition.enabled else BALANCE.reroll_increment(planet_index); shop_offers=replacement
+	dust-=shop_reroll_cost
+	if endless_run:shop_reroll_cost=mini(48,shop_reroll_cost+6)
+	else:shop_reroll_cost+=BALANCE.expedition_reroll(planet_index) if expedition.enabled else BALANCE.reroll_increment(planet_index)
+	shop_offers=replacement
 	sound("pickup",-15); ui.refresh(); return true
 
 func can_salvage(uid: int) -> bool:
@@ -1037,6 +1068,7 @@ func select_slot(at: int) -> void:
 	if selected_uid>=0: move_module(selected_uid,at)
 	elif loadout.slots[at]>=0: selected_uid=loadout.slots[at]; ui.refresh()
 func choose_reward(index: int) -> bool:
+	if endless_run:return choose_boon(index)
 	if state!="reward" or reward_taken or index<0 or index>=rewards.size(): return false
 	var reward=rewards[index]
 	if not loadout.take(reward): return false
@@ -1048,11 +1080,23 @@ func choose_reward(index: int) -> bool:
 	music.rebuild(loadout); sound("reward",-7)
 	state="combat"; music.hold(false); begin_wave(); ui.refresh(); return true
 
+func redraw_endless_boons() -> bool:
+	if not endless_run or state!="reward" or reward_taken or boon_redrawn or rewards.size()!=3 or not endless_rewards.offers.is_empty():return false
+	rewards=PROGRESSION.choices(self,rewards)
+	boon_redrawn=true
+	ui.refresh()
+	return true
+
 func choose_boon(index: int) -> bool:
 	if state!="reward" or reward_taken or index<0 or index>=rewards.size(): return false
 	if endless_run and not endless_rewards.offers.is_empty():return false
 	var boon=rewards[index]
-	if str(boon.get("type",""))!="boon" or not loadout.take(boon): return false
+	if str(boon.get("type",""))!="boon":return false
+	if endless_run:
+		PROGRESSION.grant(self,boon)
+		wave_choice=boon.detail
+		rewards.clear()
+	elif not loadout.take(boon):return false
 	reward_taken=true
 	refresh_loadout_stats()
 	if str(boon.get("key",""))=="max_health": health=minf(float(stats_snapshot.max_health),health+float(boon.get("value",1.)))
@@ -1061,7 +1105,11 @@ func choose_boon(index: int) -> bool:
 	sound("reward",-7); ui.refresh(); return true
 
 func choose_endless_reward(index: int) -> bool:
+	if index<0 or index>=endless_rewards.offers.size():return false
+	var title=ENDLESS_REWARDS.title(endless_rewards.offers[index])
 	if not endless_rewards.choose(self,index):return false
+	wave_choice=title
+	reward_taken=true
 	sound("reward",-7)
 	ui.refresh()
 	return true
@@ -1081,6 +1129,7 @@ func close_settings() -> void:
 		music.rebuild(loadout); resync_pending()
 	music.hold(state in ["paused","reward","editor","weapon_codex"]); ui.refresh()
 func return_title() -> void:
+	_checkpoint_achievements()
 	if expedition.enabled and state in ["combat","paused","reward","editor","weapon_codex"]:
 		_record_expedition("abandoned")
 	pending_resume=""
@@ -1430,10 +1479,12 @@ func spawn_wave_group(amount: int,style: String,boss_support: bool=false,landing
 	amount=mini(amount,MAX_ENEMIES-enemies.size()-reserved)
 	if amount<=0: return
 	# One model per arrival. The grid is a birth arrangement, never an AI group.
-	var kind=("dart" if rng.randf()<.25 else "mote") if boss_support else ("mote" if wave<=1 else PLANETS.kind(active_planet,wave-1,rng.randi_range(0,19),difficulty))
-	if endless_run and wave>1:
-		var types=["mote","armor","dart","splitter","sentinel","lance","mirror"]
-		kind=types[rng.randi_range(0,mini(types.size()-1,wave))]
+	var kind="mote"
+	if endless_run:
+		var group=floori(float(spawned+reserved)/mini(34,8+wave))
+		kind=PROGRESSION.arrival_kind(wave,group,run_seed)
+	elif boss_support:kind="dart" if rng.randf()<.25 else "mote"
+	elif wave>1:kind=PLANETS.kind(active_planet,wave-1,rng.randi_range(0,19),difficulty)
 	var plan=endless_pursuit.choose(self,amount,kind,style) if endless_run else ARRIVAL.choose(self,amount,kind,style,beacon_crest,opening_gap)
 	if plan.is_empty(): return
 	plan.kind=kind; plan.count=amount; plan.born=music.timeline
@@ -1501,7 +1552,8 @@ func spawn_enemy(kind: String,position: Vector2=Vector2.INF,regular_reinforcemen
 	if position==Vector2.INF:
 		var outward=movement_facing.rotated(rng.randf_range(-1.,1.)) if rng.randf()<.72 else Vector2.from_angle(rng.randf()*TAU)
 		position=safe_spawn_position(spawn_origin(outward),outward)
-	var hp=BALANCE.base_hp(kind,mini(wave,24) if endless_run else wave)
+	var hp=BALANCE.base_hp(kind,wave)
+	if endless_run:hp=BALANCE.base_hp(kind,mini(wave,24) if kind=="elite" else 1)
 	hp=float(planet_rules.boss_hp) if kind=="boss" else hp*float(planet_rules.hp_scale)
 	if regular_reinforcement and expedition.enabled and wave<wave_count():
 		var rank=BALANCE.reinforcement_rank(int(planet_rules.planet_style),mini(mission.done,expedition.route.points.size()-1))
@@ -1986,6 +2038,7 @@ func hurt_enemy(enemy: Dictionary,damage: float,kind: String,context: Dictionary
 	# Preserve the small early-planet bonuses:1.08x yields an occasional extra
 	# star rather than rounding every normal enemy back down to1 forever.
 	var loot_scale=BALANCE.expedition_loot(mission.done,mission.is_beacon_defense()) if expedition.enabled else BALANCE.LOOT_MULTIPLIER
+	if endless_run:loot_scale=1.5-.025*clampi(wave-3,0,14)
 	drop_fraction+=(12 if enemy.kind=="boss" else (5 if enemy.kind=="elite" else 1))*float(planet_rules.drop_scale)*loot_scale
 	# Binary float sums such as100*1.18 may land just below118. The tiny
 	# tolerance prevents losing a whole earned star at an integer boundary.
@@ -2100,6 +2153,7 @@ func featured_shop_item() -> String:
 	return ""
 
 func close_expedition_sector(completed: int) -> void:
+	_checkpoint_achievements()
 	wave_supply=BALANCE.expedition_supply(int(PLANETS.planet(active_planet).index),completed)
 	dust+=wave_supply
 	expedition.docks[-1].supply=wave_supply
@@ -2165,20 +2219,29 @@ func check_wave() -> void:
 	enemies.clear(); by_id.clear(); spatial.clear()
 	# Collect earned drops on transition so the shop never strands rewards.
 	for item in pickups: collect_pickup(item,false)
-	wave_supply=55+mini(100,wave*7) if endless_run else BALANCE.clear_supply(wave,int(PLANETS.planet(active_planet).index))
+	wave_supply=PROGRESSION.supply(wave) if endless_run else BALANCE.clear_supply(wave,int(PLANETS.planet(active_planet).index))
 	dust+=wave_supply
 	if endless_run:health=minf(float(loadout.max_health),health+dock_repair)
 	receipt.end_wave(wave,music.timeline-wave_start,picked-wave_picked_start,total_spawned-wave_spawn_start,retreat_count,wave_supply)
+	_checkpoint_achievements()
 	pending_splits.clear()
 	pickups.clear(); enemy_bullets.clear(); bullets.clear(); warnings.clear(); pending_triggers.clear(); pending_projectiles.clear(); energy_weapons.clear()
 	if not (test_mode and simulation_only): standard_music.prepare(loadout)
-	var price=1.95 if endless_run else BALANCE.price_scale(int(PLANETS.planet(active_planet).index))
-	shop_offers=loadout.make_shop(rng,wave,[],3,3,price,featured_shop_item())
-	shop_reroll_cost=20 if endless_run else BALANCE.reroll_cost(int(PLANETS.planet(active_planet).index));editing_changed=false;selected_uid=-1
-	rewards=loadout.wave_boon_choices(rng,endless_run);reward_taken=false
+	var price=BALANCE.price_scale(int(PLANETS.planet(active_planet).index))
+	shop_offers=loadout.make_shop(rng,wave,[],3,3,price,featured_shop_item(),-1,endless_run)
+	shop_reroll_cost=PROGRESSION.reroll(wave) if endless_run else BALANCE.reroll_cost(int(PLANETS.planet(active_planet).index))
+	editing_changed=false;selected_uid=-1;reward_taken=false
 	if endless_run:
-		endless_rewards.offer_wave(wave,rng)
-		if not endless_rewards.offers.is_empty():rewards.clear()
+		PROGRESSION.expire(loadout)
+		refresh_loadout_stats()
+		boon_redrawn=false
+		wave_choice=""
+		var tracks={}
+		for at in loadout.heads():
+			if C.item(loadout.find(loadout.slots[at]).kind).category=="weapon":tracks[at/8]=true
+		endless_rewards.offer_wave(wave,rng,tracks.size())
+		rewards=PROGRESSION.choices(self) if endless_rewards.offers.is_empty() else []
+	else:rewards=loadout.wave_boon_choices(rng)
 	state="reward"; music.hold(true); sound("reward",-9); ui.refresh()
 func finish_run(won: bool) -> void:
 	if state!="combat" or is_preview: return
@@ -2197,6 +2260,7 @@ func finish_run(won: bool) -> void:
 		endless_record.wave=maxi(int(endless_record.wave),wave)
 		endless_record.score=maxi(int(endless_record.score),score)
 		endless_record.seconds=maxf(float(endless_record.seconds),music.timeline)
+		achievements.observe(self)
 		state="defeat"
 		enemy_bullets.clear();warnings.clear();music.hold(false)
 		save_settings();ui.refresh()
@@ -2214,6 +2278,7 @@ func finish_run(won: bool) -> void:
 			record.hard_clears+=1
 			if float(record.hard_best_time)<=0 or music.timeline<float(record.hard_best_time): record.hard_best_time=music.timeline
 	planet_records[active_planet]=record
+	achievements.observe(self)
 	enemy_bullets.clear(); warnings.clear(); music.hold(false); save_settings(); ui.refresh()
 	if won: enemies.clear(); by_id.clear(); spatial.clear(); pending_splits.clear()
 	if won: fx.burst(player,Color("bafaff"),70,500); sound("reward",-4)
