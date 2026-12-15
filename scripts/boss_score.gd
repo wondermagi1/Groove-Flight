@@ -26,7 +26,7 @@ static func warn(game,boss: Dictionary,angle: float,serial: int,width: float=24.
 	var axis=Vector2.from_angle(angle)
 	var step_seconds=.25 if game.free_music_run else game.LOADOUT.SEQUENCE_STEP_SECONDS
 	var reach_width=width*RAY_WIDTH_SCALE*(1.15 if int(boss.get("phase",1))==2 else 1.)
-	game.warnings.append({"at":boss.at+axis*(float(boss.radius)+8.),"to":boss.at+axis*RAY_REACH,"target":maxf(game.music.timeline+.60,(serial+4)*step_seconds),"born":game.music.timeline,"done":false,"width":reach_width,"damage":float(game.planet_rules.damage)*1.5,"boss_attack":true})
+	game.warnings.append({"at":boss.at+axis*(float(boss.radius)+8.),"to":boss.at+axis*RAY_REACH,"target":game.music.timeline+.66 if game.endless_run else maxf(game.music.timeline+.60,(serial+4)*step_seconds),"born":game.music.timeline,"done":false,"width":reach_width,"damage":float(game.planet_rules.damage)*1.5,"boss_attack":true})
 	boss.attack_until=game.music.timeline+.45
 	game.fx.ring(boss.at,Color("ff8b7a"),float(boss.radius)*1.35,.30)
 static func fan(game,boss: Dictionary,angle: float,count: int,spread: float,speed: float) -> void:

@@ -1,0 +1,486 @@
+{
+  "fixture": "tests/v97_pressure.gd",
+  "step_seconds": 0.05,
+  "FULL": {
+    "7": {
+      "guns": 12,
+      "hits": 20.6,
+      "hp": 0.1,
+      "kills": 374,
+      "peak": 172,
+      "secs": 28.3,
+      "state": "reward"
+    },
+    "8": {
+      "guns": 11,
+      "hits": 21.0,
+      "hp": 0.0,
+      "kills": 239,
+      "peak": 210,
+      "secs": 25.65,
+      "state": "defeat"
+    },
+    "9": {
+      "guns": 11,
+      "hits": 22.9,
+      "hp": 0.0,
+      "kills": 286,
+      "peak": 210,
+      "secs": 24.35,
+      "state": "defeat"
+    },
+    "12": {
+      "guns": 11,
+      "hits": 22.1,
+      "hp": 0.0,
+      "kills": 277,
+      "peak": 243,
+      "secs": 21.65,
+      "state": "defeat"
+    },
+    "18": {
+      "guns": 13,
+      "hits": 17.2,
+      "hp": 0.0,
+      "kills": 138,
+      "peak": 250,
+      "secs": 16.55,
+      "state": "defeat"
+    }
+  },
+  "WAVE": {
+    "3": {
+      "move": {
+        "guns": 3,
+        "hits": 7.9,
+        "hp": 6.6,
+        "kills": 88,
+        "peak": 111,
+        "secs": 26.1,
+        "state": "reward"
+      },
+      "stand": {
+        "guns": 3,
+        "hits": 13.6,
+        "hp": 0.0,
+        "kills": 73,
+        "peak": 94,
+        "secs": 21.75,
+        "state": "defeat"
+      }
+    },
+    "4": {
+      "move": {
+        "guns": 4,
+        "hits": 6.7,
+        "hp": 7.7,
+        "kills": 120,
+        "peak": 150,
+        "secs": 26.65,
+        "state": "reward"
+      },
+      "stand": {
+        "guns": 4,
+        "hits": 14.5,
+        "hp": 0.0,
+        "kills": 95,
+        "peak": 119,
+        "secs": 22.45,
+        "state": "defeat"
+      }
+    },
+    "5": {
+      "defended": {
+        "dps": 465,
+        "guns": 5,
+        "hits": 5.9,
+        "hp": 8.7,
+        "kills": 24,
+        "left": 0.0,
+        "peak": 27,
+        "perfects": 33,
+        "secs": 23.65,
+        "state": "reward"
+      },
+      "dps_test": {
+        "dps": 245,
+        "guns": 4,
+        "hits": 0.0,
+        "hp": 12.0,
+        "kills": 79,
+        "left": 0.0,
+        "peak": 45,
+        "secs": 44.9,
+        "state": "reward"
+      },
+      "move": {
+        "dps": 291,
+        "guns": 4,
+        "hits": 13.6,
+        "hp": 0.0,
+        "kills": 18,
+        "left": 32.7,
+        "peak": 33,
+        "secs": 25.45,
+        "state": "defeat"
+      },
+      "stand": {
+        "dps": 195,
+        "guns": 4,
+        "hits": 13.0,
+        "hp": 0.0,
+        "kills": 13,
+        "left": 69.8,
+        "peak": 22,
+        "secs": 17.05,
+        "state": "defeat"
+      }
+    },
+    "6": {
+      "move": {
+        "guns": 5,
+        "hits": 10.7,
+        "hp": 5.6,
+        "kills": 150,
+        "peak": 222,
+        "secs": 27.75,
+        "state": "reward"
+      },
+      "stand": {
+        "guns": 5,
+        "hits": 13.2,
+        "hp": 0.0,
+        "kills": 43,
+        "peak": 127,
+        "secs": 13.1,
+        "state": "defeat"
+      }
+    },
+    "7": {
+      "move": {
+        "guns": 6,
+        "hits": 12.4,
+        "hp": 2.5,
+        "kills": 199,
+        "peak": 269,
+        "secs": 28.3,
+        "state": "reward"
+      },
+      "stand": {
+        "guns": 6,
+        "hits": 13.6,
+        "hp": 0.0,
+        "kills": 71,
+        "peak": 174,
+        "secs": 14.65,
+        "state": "defeat"
+      }
+    },
+    "8": {
+      "defended": {
+        "guns": 7,
+        "hits": 9.5,
+        "hp": 9.4,
+        "kills": 263,
+        "peak": 235,
+        "secs": 28.85,
+        "state": "reward"
+      },
+      "move": {
+        "guns": 6,
+        "hits": 16.4,
+        "hp": 0.8,
+        "kills": 148,
+        "peak": 295,
+        "secs": 28.85,
+        "state": "reward"
+      },
+      "stand": {
+        "guns": 6,
+        "hits": 12.2,
+        "hp": 0.0,
+        "kills": 51,
+        "peak": 117,
+        "secs": 10.55,
+        "state": "defeat"
+      }
+    },
+    "9": {
+      "defended": {
+        "guns": 8,
+        "hits": 10.9,
+        "hp": 7.2,
+        "kills": 297,
+        "peak": 288,
+        "secs": 29.4,
+        "state": "reward"
+      },
+      "move": {
+        "guns": 7,
+        "hits": 14.2,
+        "hp": 0.0,
+        "kills": 124,
+        "peak": 241,
+        "secs": 17.6,
+        "state": "defeat"
+      },
+      "stand": {
+        "guns": 7,
+        "hits": 15.4,
+        "hp": 0.0,
+        "kills": 51,
+        "peak": 171,
+        "secs": 12.9,
+        "state": "defeat"
+      }
+    },
+    "10": {
+      "defended": {
+        "dps": 1161,
+        "guns": 8,
+        "hits": 12.9,
+        "hp": 11.2,
+        "kills": 106,
+        "left": 0.0,
+        "peak": 27,
+        "perfects": 54,
+        "secs": 37.9,
+        "state": "reward"
+      },
+      "dps_test": {
+        "dps": 671,
+        "guns": 7,
+        "hits": 0.0,
+        "hp": 12.0,
+        "kills": 148,
+        "left": 0.0,
+        "peak": 42,
+        "secs": 65.6,
+        "state": "reward"
+      },
+      "move": {
+        "dps": 598,
+        "guns": 7,
+        "hits": 19.2,
+        "hp": 0.0,
+        "kills": 77,
+        "left": 57.0,
+        "peak": 28,
+        "secs": 31.65,
+        "state": "defeat"
+      },
+      "stand": {
+        "dps": 537,
+        "guns": 7,
+        "hits": 13.4,
+        "hp": 0.0,
+        "kills": 6,
+        "left": 87.1,
+        "peak": 21,
+        "secs": 10.55,
+        "state": "defeat"
+      }
+    },
+    "12": {
+      "move": {
+        "guns": 8,
+        "hits": 15.6,
+        "hp": 0.0,
+        "kills": 130,
+        "peak": 309,
+        "secs": 23.35,
+        "state": "defeat"
+      },
+      "stand": {
+        "guns": 8,
+        "hits": 12.5,
+        "hp": 0.0,
+        "kills": 41,
+        "peak": 151,
+        "secs": 10.8,
+        "state": "defeat"
+      }
+    },
+    "15": {
+      "defended": {
+        "dps": 2171,
+        "guns": 11,
+        "hits": 14.9,
+        "hp": 17.8,
+        "kills": 135,
+        "left": 0.0,
+        "peak": 46,
+        "perfects": 71,
+        "secs": 49.75,
+        "state": "reward"
+      },
+      "dps_test": {
+        "dps": 1383,
+        "guns": 10,
+        "hits": 0.0,
+        "hp": 12.0,
+        "kills": 190,
+        "left": 0.0,
+        "peak": 56,
+        "secs": 78.1,
+        "state": "reward"
+      },
+      "move": {
+        "dps": 1153,
+        "guns": 10,
+        "hits": 13.8,
+        "hp": 0.0,
+        "kills": 5,
+        "left": 81.0,
+        "peak": 38,
+        "secs": 17.75,
+        "state": "defeat"
+      },
+      "stand": {
+        "dps": 1030,
+        "guns": 10,
+        "hits": 12.4,
+        "hp": 0.0,
+        "kills": 4,
+        "left": 90.4,
+        "peak": 29,
+        "secs": 10.1,
+        "state": "defeat"
+      }
+    },
+    "18": {
+      "move": {
+        "guns": 13,
+        "hits": 15.7,
+        "hp": 0.0,
+        "kills": 147,
+        "peak": 253,
+        "secs": 18.15,
+        "state": "defeat"
+      },
+      "stand": {
+        "guns": 13,
+        "hits": 13.5,
+        "hp": 0.0,
+        "kills": 88,
+        "peak": 180,
+        "secs": 12.75,
+        "state": "defeat"
+      }
+    },
+    "20": {
+      "defended": {
+        "dps": 3183,
+        "guns": 11,
+        "hits": 19.4,
+        "hp": 15.0,
+        "kills": 190,
+        "left": 0.0,
+        "peak": 44,
+        "perfects": 89,
+        "secs": 62.2,
+        "state": "reward"
+      },
+      "dps_test": {
+        "dps": 2506,
+        "guns": 13,
+        "hits": 0.0,
+        "hp": 12.0,
+        "kills": 250,
+        "left": 0.0,
+        "peak": 58,
+        "secs": 79.0,
+        "state": "reward"
+      },
+      "move": {
+        "dps": 1838,
+        "guns": 13,
+        "hits": 13.4,
+        "hp": 0.0,
+        "kills": 15,
+        "left": 86.6,
+        "peak": 30,
+        "secs": 14.45,
+        "state": "defeat"
+      },
+      "stand": {
+        "dps": 1997,
+        "guns": 13,
+        "hits": 12.6,
+        "hp": 0.0,
+        "kills": 16,
+        "left": 89.9,
+        "peak": 20,
+        "secs": 10.0,
+        "state": "defeat"
+      }
+    },
+    "21": {
+      "move": {
+        "guns": 13,
+        "hits": 13.8,
+        "hp": 0.0,
+        "kills": 56,
+        "peak": 231,
+        "secs": 11.25,
+        "state": "defeat"
+      },
+      "stand": {
+        "guns": 13,
+        "hits": 13.4,
+        "hp": 0.0,
+        "kills": 20,
+        "peak": 184,
+        "secs": 7.6,
+        "state": "defeat"
+      }
+    },
+    "25": {
+      "defended": {
+        "dps": 2523,
+        "guns": 11,
+        "hits": 39.1,
+        "hp": 0.0,
+        "kills": 264,
+        "left": 60.8,
+        "peak": 85,
+        "perfects": 76,
+        "secs": 55.35,
+        "state": "defeat"
+      },
+      "dps_test": {
+        "dps": 2069,
+        "guns": 13,
+        "hits": 0.0,
+        "hp": 12.0,
+        "kills": 359,
+        "left": 53.6,
+        "peak": 94,
+        "secs": 80.0,
+        "state": "defeat"
+      },
+      "move": {
+        "dps": 1780,
+        "guns": 13,
+        "hits": 13.7,
+        "hp": 0.0,
+        "kills": 13,
+        "left": 94.2,
+        "peak": 45,
+        "secs": 11.7,
+        "state": "defeat"
+      },
+      "stand": {
+        "dps": 1660,
+        "guns": 13,
+        "hits": 13.7,
+        "hp": 0.0,
+        "kills": 17,
+        "left": 97.1,
+        "peak": 22,
+        "secs": 6.15,
+        "state": "defeat"
+      }
+    }
+  }
+}

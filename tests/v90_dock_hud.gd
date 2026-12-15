@@ -137,6 +137,7 @@ func run() -> void:
 	for player in game.find_children("*","AudioStreamPlayer",true,false):player.stop()
 	current_scene=null
 	game.queue_free()
-	await frames(6)
+	# Allow the dummy audio thread to release its last mixed buffers.
+	await create_timer(.55).timeout
 	print("V90_DOCK_HUD ",JSON.stringify({"checks":checks,"failures":failures}))
 	quit(0 if failures.is_empty() else 1)

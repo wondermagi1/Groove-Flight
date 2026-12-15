@@ -95,6 +95,22 @@ static func birth_position(grid: Dictionary,origin: Vector2,kind: String) -> Vec
 
 static func layout(center: Vector2,count: int,kind: String,style: String="battalion_grid") -> Dictionary:
 	var spacing=clearance(kind)*2.+3.
+	if style in ["spearhead","twin_wing"]:
+		# Symmetric columns keep adjacent hulls at least one spacing apart.
+		var cols=ceili(sqrt(float(count)))
+		var rows_count=ceili(float(count)/cols)
+		var cluster: Array[Vector2]=[]
+		var bounds=Rect2(center,Vector2.ZERO)
+		for i in range(count):
+			var x=i%cols-(cols-1)*.5
+			var y=i/cols-(rows_count-1)*.5
+			if style=="spearhead":y+=(absf(x)-cols*.25)*.85
+			else:x+=signf(x)*1.4 if x!=0. else 1.4
+			var point=center+Vector2(x,y)*spacing
+			cluster.append(point)
+			bounds=bounds.expand(point)
+		var extent=Vector2.ONE*(spacing*.5+10.)+(bounds.position-center).abs().max((bounds.end-center).abs())
+		return {"points":cluster,"rect":Rect2(center-extent,extent*2.),"columns":cols,"rows":rows_count,"spacing":spacing,"shape":style}
 	if style=="radial_bloom":
 		var rings=maxi(1,ceili(sqrt(float(count)/PI)))
 		var points: Array[Vector2]=[]; var remaining=count; var weight=rings*(rings+1)/2
@@ -193,6 +209,11 @@ static func draw_warning(canvas: CanvasItem,plan: Dictionary,time: float,visible
 		canvas.draw_circle(plan.center,radius,Color(red,.025))
 		canvas.draw_arc(plan.center,radius,0.,TAU,96,Color(red,pulse),2.,true)
 		for point in plan.points: canvas.draw_circle(Vector2(plan.center)+(Vector2(point)-Vector2(plan.center))*lerpf(.2,1.,progress),2.2,Color(red,.25+progress*.4))
+		return
+	if plan.get("shape","") in ["spearhead","twin_wing"]:
+		for point in plan.points:
+			var p: Vector2=point
+			canvas.draw_polyline(PackedVector2Array([p+Vector2(-6,4),p+Vector2(0,-4),p+Vector2(6,4)]),Color(red,.32+.54*progress),2.,true)
 		return
 	canvas.draw_rect(rect,Color(red,.035+.025*progress))
 	canvas.draw_rect(rect,Color(red,pulse),false,1.8,true)

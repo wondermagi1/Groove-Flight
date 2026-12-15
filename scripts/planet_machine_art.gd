@@ -32,9 +32,11 @@ static func plate(canvas: CanvasItem,at: Vector2,dimensions: Vector2,angle: floa
 
 static func draw(canvas: CanvasItem,enemy: Dictionary,style: int,time: float,pulse: float) -> void:
 	var radius=float(enemy.radius); var at: Vector2=enemy.at
-	var age=maxf(0.,time-float(enemy.born)); var phase=int(enemy.phase)
+	var phase=int(enemy.phase)
 	var accent: Color=PLANETS.COLORS[style].lerp(Color("ff6b79"),.42 if phase==2 else .08)
-	var white=Color("d6cde7").lerp(Color.WHITE,clampf(float(enemy.flash)*8.,0.,1.))
+	var exposed=time<float(enemy.get("core_until",-1.))
+	var white=Color("d7e5ff").lerp(accent,.19).lerp(Color.WHITE,clampf(float(enemy.flash)*8.,0.,1.))
+	var signal_ink=Color("ff895b") if phase==2 else accent.lerp(Color("a3ddff"),.25)
 	var angle=sin(time*.13)*.025
 	canvas.draw_set_transform(at+Vector2(12,18),angle,Vector2.ONE*radius)
 	canvas.draw_circle(Vector2.ZERO,1.15,Color("0c071f",.22))
@@ -76,9 +78,21 @@ static func draw(canvas: CanvasItem,enemy: Dictionary,style: int,time: float,pul
 	canvas.draw_circle(Vector2.ZERO,1.02,Color("030911"))
 	for i in range(12):
 		var a=i*TAU/12.+.015
-		sector(canvas,.67,1.0,a,a+TAU/12.-.035,white.darkened(.43+.11*sin(i*.9)))
-		sector(canvas,.86,.96,a+.015,a+.21,Color("837598").darkened(.18))
-		sector(canvas,.72,.77,a+.05,a+.36,Color("211831"))
+		var span=TAU/12.-.035
+		var lit=clampf(.5+.5*cos(a+2.2),0.,1.)
+		var shell=white.darkened(.39+.34*(1.-lit)+.04*sin(i*.9))
+		sector(canvas,.67,1.0,a,a+span,shell)
+		sector(canvas,.67,.72,a,a+span,Color("10172c"))
+		sector(canvas,.957,.993,a,a+span,shell.lightened(.21))
+		sector(canvas,.935,.957,a,a+span,shell.darkened(.6))
+		sector(canvas,.76,.91,a+.028,a+.18,shell.darkened(.21))
+		sector(canvas,.74,.775,a+.04,a+.36,Color("0f1529"))
+		sector(canvas,.747,.766,a+.043,a+.23,signal_ink)
+		for j in 3:
+			var theta=a+.316+j*.052
+			sector(canvas,.83,.915,theta,theta+.027,Color("11172d"))
+			sector(canvas,.85,.889,theta,theta+.018,signal_ink if i%2==0 else white)
+		canvas.draw_line(Vector2.from_angle(a)*.715,Vector2.from_angle(a)*.97,Color(white,.74),.009,true)
 		var bolt=Vector2.from_angle(a+.24)*.91
 		canvas.draw_circle(bolt,.021,Color("d6e2e8"))
 		canvas.draw_circle(Vector2.from_angle(a+.25)*.82,.018,Color(accent,.9))
@@ -89,16 +103,36 @@ static func draw(canvas: CanvasItem,enemy: Dictionary,style: int,time: float,pul
 		var a=i*TAU/8.-time*(.06 if phase==1 else .12)
 		sector(canvas,.52,.65,a,a+.65,Color("788b9c"))
 		sector(canvas,.55,.58,a+.06,a+.47,Color(accent,.85))
-	canvas.draw_circle(Vector2.ZERO,.49,Color("281f3e"))
+		sector(canvas,.62,.646,a+.02,a+.34,Color(white,.84))
+		for j in 4:
+			var mark=a+.29+j*.08
+			sector(canvas,.545,.603,mark,mark+.025,Color("101c35"))
+	canvas.draw_circle(Vector2.ZERO,.49,Color("111b31"))
 	for i in range(7):
 		var a=i*TAU/7.+time*.04
 		var start=Vector2.from_angle(a)*.45
 		var end=Vector2.from_angle(a+.5)*(.23 if phase==1 else .34)
-		canvas.draw_colored_polygon(PackedVector2Array([start,start.rotated(.52),end.rotated(.40),end]),white.darkened(.38))
-	canvas.draw_circle(Vector2.ZERO,.22 if phase==1 else .32,Color("020b13"))
-	canvas.draw_circle(Vector2.ZERO,.17 if phase==1 else .26,Color(accent,.28+pulse*.3))
-	canvas.draw_circle(Vector2.ZERO,(.105 if phase==1 else .16)+pulse*.012,accent)
-	canvas.draw_circle(Vector2(-.025,-.03),.044,Color("f4fcff"))
+		var vane=PackedVector2Array([start,start.rotated(.52),end.rotated(.40),end])
+		canvas.draw_polygon(vane,PackedColorArray([white.darkened(.06),white.darkened(.47),signal_ink.darkened(.50),Color("22263e")]))
+		canvas.draw_line(start,end,Color(white,.74),.008,true)
+		canvas.draw_line(start.rotated(.46),end.rotated(.37),Color(signal_ink,.86),.016,true)
+	# An iris opens on the music cue, with a consistent icy-white weak point.
+	var core=Color("7ffbff") if exposed else signal_ink
+	var eye=.30 if exposed else (.225 if phase==2 else .165)
+	canvas.draw_circle(Vector2.ZERO,eye+.037,Color("05091b"))
+	for k in 4:
+		var a=time*(1.8 if exposed else .65)+k*PI*.5
+		sector(canvas,eye+.006,eye+.024,a,a+1.28,core)
+	for k in 5:
+		canvas.draw_circle(Vector2.ZERO,eye*(1.35-.205*k),Color(core,.065+.05*k))
+	canvas.draw_circle(Vector2.ZERO,eye*.58,core)
+	canvas.draw_circle(Vector2.ZERO,eye*.36,Color("f2fcff"))
+	canvas.draw_line(Vector2.LEFT*eye*1.65,Vector2.RIGHT*eye*1.65,Color(core,.55),.018,true)
+	if exposed:
+		for k in 4:
+			var axis=Vector2.from_angle(k*PI*.5+PI*.25)
+			var side=axis.orthogonal()
+			canvas.draw_polyline(PackedVector2Array([axis*.49-side*.055,axis*.412,axis*.49+side*.055]),core,.026,true)
 	# Four recessed gun wells and pistons, with clearly separate warm muzzles.
 	for i in range(4):
 		var a=PI*.25+i*TAU/4.; var axis=Vector2.from_angle(a)
@@ -107,6 +141,13 @@ static func draw(canvas: CanvasItem,enemy: Dictionary,style: int,time: float,pul
 		canvas.draw_line(gun,gun+Vector2.DOWN*.27,Color("0a1623"),.12,true)
 		canvas.draw_line(gun+Vector2(.035,.02),gun+Vector2(.035,.27),white,.025,true)
 		canvas.draw_circle(gun+Vector2.DOWN*.27,.052,Color(accent,.75+pulse*.25))
+		canvas.draw_circle(gun,.088,Color("182644"))
+		canvas.draw_arc(gun,.094,PI*.78,PI*1.8,16,white,.017,true)
+		canvas.draw_circle(gun,.043,signal_ink)
+		canvas.draw_circle(gun,.022,Color("fff1ca"))
+		for k in 3:
+			var y=.127+.045*k
+			canvas.draw_line(gun+Vector2(-.04,y),gun+Vector2(.042,y),Color("7e95b5"),.018,true)
 	if phase==2:
 		for i in range(12):
 			var a=i*TAU/12.+.12

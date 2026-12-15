@@ -120,7 +120,7 @@ func run() -> void:
 				if n.song_due>=18. and n.song_due<54.:note_ids[n.id]=n.kind
 			for fired in gate.advance(now):salvo_ids[fired.event_id]=true
 		samples.append({"notes":note_ids.size(),"rolls":note_ids.values().count("roll"),"salvos":salvo_ids.size()})
-	check(float(samples[1].notes)/float(samples[0].notes)<.8 and samples[1].rolls>0,"Later Mercury chart removes at least 20 percent of inputs while retaining some rolls")
+	check(float(samples[1].notes)/float(samples[0].notes)<.8 and samples[0].rolls==0 and samples[1].rolls==0,"Later Mercury chart removes at least 20 percent of inputs without cross-lane rolls")
 	check(samples[1].salvos>=samples[0].salvos,"Thinning player inputs does not thin weapon charge entitlements")
 
 	var chart=GATE.CHART.data("mercury")

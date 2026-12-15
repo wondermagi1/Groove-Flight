@@ -19,6 +19,8 @@ var gain: float=.4
 var low_dynamic: bool=false
 const KILL_INTERVAL=SEQUENCE.SEQUENCE_STEP_SECONDS
 const MAX_TAIL_HITS=2
+const KILL_MAIN_DB=-3.
+const KILL_TAIL_DB=-9.
 var next_kill_at: float=-1.
 var drum_index: int=0
 var feedback_log: Array=[]
@@ -39,7 +41,24 @@ func _ready() -> void:
 		var path=ProjectSettings.globalize_path("res://audio/authorized/feedback/"+id+".wav")
 		var wav=AudioStreamWAV.load_from_file(path)
 		assert(wav!=null,"Missing recorded feedback: "+path)
-		samples[id]=wav
+		samples[id]=_shape_drum(wav)
+
+func _shape_drum(wav: AudioStreamWAV) -> AudioStreamWAV:
+	# Add upper harmonics to the recorded 57–76 Hz attack, then leave the
+	# natural decay alone. This runs once on loading, never per kill.
+	if wav.format!=AudioStreamWAV.FORMAT_16_BITS:return wav
+	var pcm=wav.data
+	var channels=2 if wav.stereo else 1
+	var frames=mini(int(wav.mix_rate*.145),pcm.size()/(channels*2))
+	for frame in frames:
+		var attack=1.-smoothstep(.04,.145,float(frame)/wav.mix_rate)
+		for channel in channels:
+			var index=(frame*channels+channel)*2
+			var x=pcm.decode_s16(index)/32768.
+			var shaped=x*(1.+attack*(.46-.85*x*x))
+			pcm.encode_s16(index,roundi(shaped*32767.))
+	wav.data=pcm
+	return wav
 func _transient(kind: String) -> AudioStreamWAV:
 	var duration={"kill":.055,"armor":.095,"elite":.19,"boss":.42,"impact":.035,"kill_kick":.13,"kill_snare":.075,"kill_hat":.038}[kind]
 	var nframes=int(RATE*duration); var bytes=PackedByteArray(); bytes.resize(nframes*2)
@@ -132,7 +151,7 @@ func rhythm_feedback(event: Dictionary) -> void:
 func _emit_drum(amount: int,combo: int,tail: bool=false) -> void:
 	var pattern=["kill_low_strong","kill_low_soft","kill_low_round","kill_low_soft"]
 	var sample_id=str(pattern[drum_index%pattern.size()]); drum_index+=1
-	var volume=(-15. if tail else -9.)+minf(2.,log(float(maxi(1,amount)))*.7)+minf(1.,combo*.04)
+	var volume=(KILL_TAIL_DB if tail else KILL_MAIN_DB)+minf(2.,log(float(maxi(1,amount)))*.7)+minf(1.,combo*.04)
 	if low_dynamic: volume-=2.
 	play(samples[sample_id],"kill",volume,1.)
 	counters.kill_hits+=1
@@ -160,6 +179,7 @@ func play(stream: AudioStream,group: String,volume: float,pitch: float=1.) -> vo
 	last_player=chosen
 	chosen.stream=stream; chosen.pitch_scale=pitch
 	var headroom=-1. if group=="rhythm" else -3.
+	if group=="kill":headroom=AUDIO.KILL_CEILING_DB
 	chosen.volume_db=minf(headroom,volume+linear_to_db(maxf(.0001,gain))-(3. if low_dynamic and group=="kill" else 0.)); chosen.play(); counters.played+=1
 func _process(delta: float) -> void:
 	if not feedback_active: return

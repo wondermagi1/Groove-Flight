@@ -22,7 +22,7 @@ func _ready() -> void:
 	focus_mode=Control.FOCUS_NONE
 	key_name=game.binding_name("overdrive")
 	var drive=game.overdrive
-	tooltip_text="Perfect 蓄能 1 格，每连续 %d 次再加 1 格。\n蓄满后按 %s 或点击此处，%d 秒内齐射伤害 +%d%%。"%[drive.CHAIN_STEP,key_name,drive.DURATION,drive.BONUS_PERCENT]
+	tooltip_text="Perfect 蓄能 1 格，每连续 %d 次再加 1 格。\n蓄满后按 %s 或点击此处，%d 秒内齐射伤害 +%d%%。"%[drive.CHAIN_STEP,key_name,drive.DURATION,game.overdrive_bonus_percent()]
 
 func _process(_delta: float) -> void:
 	mouse_default_cursor_shape=CURSOR_POINTING_HAND if game.overdrive.ready() else CURSOR_ARROW
@@ -68,7 +68,7 @@ func _draw() -> void:
 		if bar.has_area():draw_rect(bar,ink.lerp(SKIN.WHITE,light*.45))
 	if active or full:
 		_text("齐射伤害" if active else "按键或点击",61.,points-2,SKIN.WHITE)
-		_text("+%d%%"%drive.BONUS_PERCENT if active else "立即爆发",61.,points-2,ink,true)
+		_text("+%d%%"%game.overdrive_bonus_percent() if active else "立即爆发",61.,points-2,ink,true)
 	else:
 		_text("Perfect 蓄能",61.,points-2,UI.MUTED)
 		_text("%d / %d"%[drive.energy,drive.CAPACITY],61.,points-2,ink,true,"number")

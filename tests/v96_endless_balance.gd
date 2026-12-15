@@ -3,8 +3,13 @@ const RULES=preload("res://scripts/endless_progression.gd")
 var passed=false
 
 func dock() -> void:
-	game.music.timeline=game.wave_start+float(game.wave_profile().seconds)+.01
+	if game.BALANCE.endless_gate(game.wave):
+		game.music.timeline=game.wave_start+float(game.wave_profile().seconds)-.1
+		for ship in game.enemies:
+			if ship.kind=="boss":game.hurt_enemy(ship,ship.max_hp,"pulse")
+	else:game.music.timeline=game.wave_start+float(game.wave_profile().seconds)+.01
 	game.check_wave()
+	if game.finale_pending:check(game.resolve_finale(true),"Choose to shop after the final boss")
 
 func check_loop() -> void:
 	launch()
@@ -131,7 +136,7 @@ func check_limits() -> void:
 func check_pressure() -> void:
 	launch()
 	var curves={}
-	for index in [1,2,3,4,6,7,12,24,37,100]:
+	for index in [1,2,3,4,6,7,12,24,37,80,100]:
 		game.wave=index
 		game.planet_rules=game._endless_rules(index)
 		var heavy=0
@@ -143,7 +148,7 @@ func check_pressure() -> void:
 		check(is_equal_approx(float(armor.max_hp),86.*game.planet_rules.hp_scale),"Only one HP curve "+str(index))
 		curves[index]=[heavy,hp,RULES.supply(index)]
 	facts.pressure=curves
-	check(curves[37]==curves[100],"Late endurance and supply stabilize")
+	check(curves[37][1]<curves[80][1] and curves[80]==curves[100],"Extreme endurance climbs past wave 37, then stabilizes")
 
 func press(button: Control) -> void:
 	var point=button.get_global_rect().get_center()

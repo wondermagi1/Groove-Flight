@@ -48,7 +48,6 @@ class ModuleCard:
 	var offer_index: int = -1
 	var price: int = 0
 	var sold: bool = false
-	var small: bool = false
 	var flight_compact: bool = false
 	var selected: bool = false
 	func _ready() -> void:
@@ -85,7 +84,6 @@ class ModuleCard:
 		preview.item_level = item_level
 		preview.size = Vector2(100.0 * int(row.width), 102.0)
 		preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		preview.small = true
 		preview.theme = screen.theme
 		screen.decorate_card(preview, DATA.quality_color(row,item_level), true)
 		set_drag_preview(preview)
@@ -98,51 +96,56 @@ class ModuleCard:
 		return screen != null and data is Dictionary and data.has("grooveflight_module") and screen.can_drop(int(data.grooveflight_module), _drop_target(position_value))
 	func _drop_data(position_value: Vector2, data: Variant) -> void:
 		screen.drop_module(int(data.grooveflight_module), _drop_target(position_value))
+	func _draw_offer(row: Dictionary,accent: Color) -> void:
+		var ink=UI.MUTED if sold else accent
+		var compact=size.y<153.
+		var title_size=17 if compact or size.x<225. else 20
+		var body=get_theme_font("font")
+		var art_width=minf(size.x*.40,(size.y-50.)*1.3)
+		var bay=Rect2(size.x-art_width-7.,35.,art_width,size.y-66.)
+		var center=bay.get_center()
+		var r=minf(bay.size.x,bay.size.y)*.51
+		var tint=ink.lerp(Color(row.color),.32)
+		draw_polygon(PackedVector2Array([Vector2(size.x*.63,2.),Vector2(size.x-2.,2.),size-Vector2(2.,2.),Vector2(size.x*.32,size.y-2.)]),PackedColorArray([Color(tint,.018),Color(tint,.15),Color(tint,.07),Color(tint,0.)]))
+		draw_line(Vector2(1,11),Vector2(1,30),ink,3.)
+		draw_arc(center,r,-1.72,.72,22,Color(tint,.58),1.3,true)
+		draw_arc(center,r,1.42,3.46,22,Color(tint,.32),1.,true)
+		ART.draw_item(self,bay.grow(2.),item_id,item_level,.15)
+		draw_string(body,Vector2(12,24),DATA.quality_name(row,item_level)+"  /  %d 格"%row.width,HORIZONTAL_ALIGNMENT_LEFT,size.x-84,14,ink)
+		var title_width=bay.position.x-11.
+		var item_title=str(row.name)
+		while title_size>13 and body.get_string_size(item_title,HORIZONTAL_ALIGNMENT_LEFT,-1,title_size).x>title_width:title_size-=1
+		draw_string(body,Vector2(12,roundf(center.y)-2.),item_title,HORIZONTAL_ALIGNMENT_LEFT,title_width,title_size,UI.MUTED if sold else UI.TEXT)
+		var summary=str(CATEGORY_NAMES.get(row.category,"模块"))
+		if row.get("linear_projectiles",false):
+			var growth=screen.projectile_preview(item_id,item_level,module_uid)
+			summary="齐射 %d%s"%[growth.count," · 上限" if growth.capped else " "+DATA.weapon_unit(row)]
+		draw_string(body,Vector2(12,roundf(center.y)+18.),summary,HORIZONTAL_ALIGNMENT_LEFT,title_width,14,UI.MUTED)
+		draw_line(Vector2(10,size.y-32.),Vector2(size.x-10,size.y-32.),Color(ink,.22),1.)
+		draw_string(body,Vector2(12,size.y-10.),"已售出" if sold else "✦ %d"%price,HORIZONTAL_ALIGNMENT_LEFT,size.x-24.,17,UI.QUIET if sold else UI.GOLD)
+		if not sold:draw_string(body,Vector2(12,size.y-10.),"购买  →" if not disabled else "暂不可购",HORIZONTAL_ALIGNMENT_RIGHT,size.x-24.,15,UI.QUIET if disabled else ink)
+
 	func _draw() -> void:
 		var row: Dictionary = DATA.item(item_id)
 		if row.is_empty(): return
 		var accent: Color = DATA.quality_color(row,item_level)
+		if offer_index>=0:
+			_draw_offer(row,accent)
+			return
 		if flight_compact:
 			ART.draw_icon(self, Rect2(Vector2(8, 1), Vector2(size.x - 16, size.y - 4)), item_id)
 			if item_level > 1:
 				draw_string(get_theme_font("font"), Vector2(size.x - 15, 12), str(item_level), HORIZONTAL_ALIGNMENT_LEFT, 12, 10, Color(accent, 0.9))
 			return
-		var art_rect := Rect2(Vector2(8.0, 2.0 if small else 7.0), Vector2(size.x - 16.0, maxf(20.0, size.y - (20.0 if small else 81.0))))
-		if small:
-			ART.draw_icon(self, art_rect, item_id)
-			draw_rect(Rect2(1, size.y - 21, size.x - 2, 20), Color(0.025, 0.04, 0.06, 0.8))
-		else:
-			# Reserve the left edge for quality. The illustration sits in its own lit bay.
-			var bay_height := maxf(34.,size.y-79.)
-			var bay := Rect2(size.x*.42,3.,size.x*.56,bay_height)
-			var tint := Color(row.color)
-			if sold: tint=tint.lerp(UI.MUTED,.75)
-			var edge := size.x-2.
-			draw_polygon(PackedVector2Array([Vector2(size.x*.40,2.),Vector2(edge,2.),Vector2(edge,bay_height),Vector2(size.x*.26,bay_height)]),PackedColorArray([Color(tint,.035),Color(tint,.19),Color(tint,.07),Color(tint,.005)]))
-			var r := minf(bay.size.y*.43,bay.size.x*.40)
-			draw_arc(bay.get_center(),r,-1.36,.79,28,Color(tint,.42),1.,true)
-			draw_arc(bay.get_center(),r,1.78,3.02,18,Color(tint,.23),1.,true)
-			art_rect=bay.grow(3.)
-			ART.draw_item(self, art_rect, item_id, item_level, 0.35 if selected else 0.0)
-		var card_font: Font = get_theme_font("font")
-		var name_size: int = 15 if small else 21
-		var baseline: float = size.y - (10.0 if small else 55.0)
-		var display_name: String = str(row.name)
-		while display_name.length() > 1 and card_font.get_string_size(display_name, HORIZONTAL_ALIGNMENT_LEFT, -1, name_size).x > size.x - 20.0:
-			display_name = display_name.left(display_name.length() - 2) + "…"
-		draw_string(card_font, Vector2(10.0, baseline), display_name, HORIZONTAL_ALIGNMENT_LEFT, size.x - 20.0, name_size, Color("f2f5ff"))
-		if small:
-			draw_string(card_font, Vector2(size.x - 26.0, 18.0), str(item_level), HORIZONTAL_ALIGNMENT_LEFT, 20.0, 13, Color(accent, 0.9))
-		else:
-			draw_string(card_font, Vector2(11.0, 24.0), DATA.quality_name(row,item_level) + " / " + str(row.width) + " 格", HORIZONTAL_ALIGNMENT_LEFT, size.x - 22.0, 15, accent)
-			if bool(row.get("linear_projectiles",false)):
-				var growth=screen.projectile_preview(item_id,item_level,module_uid)
-				var formula="发射 %d · %s %.1f · 品质 +%d"%[int(growth.count),str(DATA.GROWTH.ATTR_NAMES.get(str(row.attr),"属性")),float(growth.points),int(growth.quality_count)]
-				if bool(growth.capped): formula+=" · 上限"
-				draw_string(card_font,Vector2(11.0,size.y-38.0),formula,HORIZONTAL_ALIGNMENT_LEFT,size.x-22.0,13,Color(accent,.95))
-
-			draw_line(Vector2(11.,size.y-31.),Vector2(size.x-11.,size.y-31.),Color(accent,.23),1.)
-			draw_string(card_font, Vector2(11.0, size.y - 10.0), "已售出" if sold else "✦ %d  ·  购买" % price, HORIZONTAL_ALIGNMENT_LEFT, size.x - 22.0, 18, UI.QUIET if sold else accent)
+		var art_rect := Rect2(8.,2.,size.x-16.,maxf(20.,size.y-20.))
+		ART.draw_icon(self,art_rect,item_id)
+		draw_rect(Rect2(1,size.y-21,size.x-2,20),Color(UI.INK,.83))
+		var card_font: Font=get_theme_font("font")
+		var display_name: String=str(row.name)
+		while display_name.length()>1 and card_font.get_string_size(display_name,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x>size.x-16.:
+			display_name=display_name.left(display_name.length()-2)+"…"
+		draw_string(card_font,Vector2(8.,size.y-7.),display_name,HORIZONTAL_ALIGNMENT_LEFT,size.x-16.,15,UI.TEXT)
+		draw_string(card_font,Vector2(size.x-20.,17.),str(item_level),HORIZONTAL_ALIGNMENT_LEFT,18.,13,Color(accent,.92))
 		if selected:
 			draw_line(Vector2(10.0, 1.0), Vector2(size.x - 10.0, 1.0), accent, 2.0, true)
 
@@ -264,6 +267,8 @@ func refresh() -> void:
 	if mode == "combat":
 		var flight_width: float = minf(620.0, sequence_width)
 		var flight_height: float = clampf(view.y * 0.13,96.0,104.0)
+		if game.loadout.track_count()>game.LOADOUT.TRACKS:
+			flight_height+=30.
 		var flight_x: float=22.0 if not _panel_visible("panel_inventory") else sequence_x
 		if game.rhythm_required():
 			var keys: Rect2=preload("res://scripts/rhythm_tiles.gd").dock_rect(view)
@@ -278,13 +283,16 @@ func refresh() -> void:
 	if mode != "combat":
 		var shade := ColorRect.new()
 		shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		shade.color = Color(0.015, 0.025, 0.045, 0.92)
+		shade.color = Color(0.012, 0.033, 0.067, 0.86)
 		shade.mouse_filter = Control.MOUSE_FILTER_STOP
 		content.add_child(shade)
 	_build_top(view)
 	if _panel_visible("panel_attributes"): _build_attributes(panel_rects.attributes)
 	if _panel_visible("panel_status"): _build_status(panel_rects.status)
-	if mode!="combat":
+	if mode=="shop":
+		panel_rects.buffs.position.y=panel_rects.sequencer.position.y
+		panel_rects.buffs.size.y=bottom_height
+	elif mode=="editor":
 		panel_rects.buffs.position.y+=410.0 if not compact else 340.0
 		panel_rects.buffs.size.y=maxf(180.,view.y-panel_rects.buffs.position.y-24.)
 		_build_lab(Rect2(view.x-right_width-22.,top,right_width,396. if not compact else 326.))
@@ -295,8 +303,9 @@ func refresh() -> void:
 		var restore=_button("显示音序器",_toggle_panel.bind("panel_sequencer"),Color("95c9cf"),34.)
 		restore.name="RestoreCombatSequencer"; restore.position=Vector2(22.,view.y-54.); restore.size.x=150.
 		content.add_child(restore)
-	if mode == "shop": _build_shop(Rect2(sequence_x, top, sequence_width, maxf(300.0, view.y - bottom_height - top - 40.0)))
-	_build_inspector(view, sequence_x, sequence_width, top, bottom_height)
+	var workspace_width=view.x-sequence_x-22. if mode=="shop" else sequence_width
+	if mode == "shop": _build_shop(Rect2(sequence_x, top, workspace_width, maxf(280.0, view.y - bottom_height - top - 40.0)))
+	_build_inspector(view, sequence_x, workspace_width, top, bottom_height)
 	if game.selected_uid >= 0 and not game.loadout.find(game.selected_uid).is_empty():
 		preview_uid = game.selected_uid
 		preview_kind = str(game.loadout.find(preview_uid).kind)
@@ -313,7 +322,7 @@ func _panel(rect: Rect2, title_value: String, subtitle: String = "") -> VBoxCont
 	panel.name = "Panel_" + title_value.get_slice(" ", 0)
 	panel.position = rect.position
 	panel.size = rect.size
-	panel.add_theme_stylebox_override("panel", _box(Color(0.022, 0.035, 0.057, 0.86 if mode == "combat" else 0.98), Color("273444"), 8, 14))
+	panel.add_theme_stylebox_override("panel", _box(Color(0.03, 0.064, 0.105, 0.86 if mode == "combat" else 0.95), Color("30465d"), 8, 14))
 	content.add_child(panel)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 10)
@@ -369,6 +378,7 @@ func _build_top(view: Vector2) -> void:
 	if mode != "combat":
 		var resume := _button("返回航线 →" if mode == "shop" else "应用并返回  /  TAB", _resume, Color("94f0d6"), 47)
 		resume.name = "ArsenalContinue"
+		UI.primary_button(resume,UI.CYAN,9)
 		resume.position = Vector2(view.x - 247.0, 24)
 		resume.size.x = 222.0
 		var pending_boons = game.get("rewards")
@@ -426,7 +436,7 @@ func _build_attributes(rect: Rect2) -> void:
 		stat_labels[key] = number
 
 func _build_status(rect: Rect2) -> void:
-	var column := _panel(rect, "舰体状态", "点击属性查看实际来源")
+	var column := _panel(rect, "舰体状态", "受伤后被动修复暂停 1.2 秒" if game.get("endless_run") else "点击属性查看实际来源")
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -464,7 +474,6 @@ func _card(module: Dictionary, at: int = -1) -> ModuleCard:
 	result.module_uid = int(module.uid)
 	result.item_level = int(module.level)
 	result.slot_index = at
-	result.small = true
 	result.selected = game.selected_uid == result.module_uid
 	decorate_card(result, DATA.color(result.item_id), result.selected)
 	return result
@@ -524,6 +533,8 @@ func _find_inventory_space(used: Array[bool], width: int, columns: int) -> int:
 func _build_sequencer(rect: Rect2) -> void:
 	var rows_area := Control.new()
 	var compact_flight: bool = mode == "combat"
+	var row_count: int = game.loadout.track_count()
+	var expanded: bool = row_count>game.LOADOUT.TRACKS
 	if compact_flight:
 		var panel := PanelContainer.new()
 		panel.name = "FlightSequencer"
@@ -531,6 +542,14 @@ func _build_sequencer(rect: Rect2) -> void:
 		panel.add_theme_stylebox_override("panel", _box(Color(UI.INK,.82), Color(UI.LINE,.62), 6, 8))
 		content.add_child(panel)
 		panel.add_child(rows_area)
+	elif expanded:
+		var column := _panel(rect, "四轨音序")
+		var caption := _label("4 × 8 · %.1fs     D 轨自动齐射 · 共用三键成绩"%game.LOADOUT.SEQUENCE_LOOP_SECONDS,15,Color("ffb8ce"))
+		caption.position=rect.position+Vector2(130.,19.)
+		content.add_child(caption)
+		rows_area.custom_minimum_size.y=rect.size.y-66.
+		rows_area.size_flags_vertical=Control.SIZE_EXPAND_FILL
+		column.add_child(rows_area)
 	else:
 		var column := _panel(rect, "三轨音序", "3 × 8 · %.1fs"%game.LOADOUT.SEQUENCE_LOOP_SECONDS)
 		rows_area.custom_minimum_size.y = 188.0 if rect.size.y > 270.0 else 148.0
@@ -540,15 +559,16 @@ func _build_sequencer(rect: Rect2) -> void:
 	var left_offset: float = 15.0 if compact_flight else 12.0
 	var row_gap: float = 4.0 if compact_flight else 6.0
 	var cell_width: float = (rect.size.x - (32.0 if compact_flight else 58.0) - gap * 7.0) / 8.0
-	var row_count: int = game.loadout.active_tracks
 	var row_height: float = (rect.size.y - 16.0 - row_gap * float(row_count - 1)) / float(row_count) if compact_flight else (60.0 if rect.size.y > 270.0 else 46.0)
+	if expanded and not compact_flight:
+		row_height=floorf((rows_area.custom_minimum_size.y-row_gap*(row_count-1))/row_count)
 	var stride: float = cell_width + gap
 	if compact_flight:
 		for track in range(row_count):
-			var track_label := _label(char(65 + track), 10, UI.QUIET)
+			var track_label := _label(char(65 + track), 10, Color("ffb8ce") if track>=game.LOADOUT.TRACKS else UI.QUIET)
 			track_label.position = Vector2(0, float(track) * (row_height + row_gap) + row_height * 0.5 - 7)
 			rows_area.add_child(track_label)
-	for at in range(game.loadout.active_tracks*8):
+	for at in range(game.loadout.slots.size()):
 		var track: int = int(at / 8)
 		var cell := StepCell.new()
 		cell.screen = self; cell.slot_index = at
@@ -559,6 +579,9 @@ func _build_sequencer(rect: Rect2) -> void:
 		cell.position = Vector2(left_offset + float(at % 8) * stride, float(track) * (row_height + row_gap))
 		cell.size = Vector2(cell_width, row_height)
 		cell.add_theme_stylebox_override("normal", _box(Color("0a121d"), Color("243140"), 4, 1))
+		if track>=game.LOADOUT.TRACKS:
+			cell.add_theme_color_override("font_color",Color("ca8fa8"))
+			cell.add_theme_stylebox_override("normal",_box(Color("1e1420"),Color("64405a"),4,1))
 		cell.add_theme_stylebox_override("hover", _box(Color("192b38"), Color("70b6c4"), 4, 1))
 		rows_area.add_child(cell)
 		step_cells.append(cell)
@@ -569,7 +592,7 @@ func _build_sequencer(rect: Rect2) -> void:
 		light.z_index=2
 		cell.add_child(light)
 		step_lights.append(light)
-	for at in range(game.loadout.active_tracks*8):
+	for at in range(game.loadout.slots.size()):
 		var uid: int = int(game.loadout.slots[at])
 		if uid < 0 or game.loadout.slots.find(uid) != at: continue
 		var module: Dictionary = game.loadout.find(uid)
@@ -593,8 +616,16 @@ func _build_buffs(rect: Rect2) -> void:
 		var module: Dictionary = game.loadout.find(uid)
 		if not module.is_empty() and DATA.item(str(module.kind)).get("category", "weapon") != "weapon": buffs.append(module)
 	var column := _panel(rect, "已装备增益  %d" % buffs.size(), "")
+	column.add_theme_constant_override("separation",6)
 	if bool(game.get("endless_run")):
 		var extra=game.endless_rewards
+		if game.endless_cleared and not game.endless_market.owned.is_empty():
+			var rare=_label("极限装备  %d"%game.endless_market.owned.size(),15,UI.GOLD)
+			rare.mouse_filter=Control.MOUSE_FILTER_PASS
+			for id in game.endless_market.owned:
+				var spec=game.endless_market.OFFERS[id]
+				rare.tooltip_text+=spec[0]+" · "+spec[1]+"\n"
+			column.add_child(rare)
 		if not extra.mythic.is_empty():
 			var gear=_label("神级 · "+game.ENDLESS_REWARDS.title(extra.mythic),15,UI.GOLD)
 			gear.mouse_filter=Control.MOUSE_FILTER_PASS
@@ -649,12 +680,20 @@ func _build_shop(rect: Rect2) -> void:
 	reroll.size.x = 163.0
 	reroll.disabled = game.dust < reroll_price
 	content.add_child(reroll)
+	if game.get("endless_run") and game.endless_cleared:
+		var market:=_button("极限商店",game.open_endless_market,Color("ffb8ce"),36)
+		market.name="EndlessMarketOpen"
+		market.tooltip_text="购买本局限定的神级装备与属性强化"
+		market.position=reroll.position-Vector2(166.,0.)
+		market.size.x=154.
+		market.add_theme_color_override("font_color",Color("ffb8ce"))
+		content.add_child(market)
 	var gap: float = 12.0
-	var inspector_width: float = minf(350.0, rect.size.x * 0.32)
+	var inspector_width: float = minf(350.0, rect.size.x * 0.29)
 	var reserved: float = inspector_width + 18.0
-	var columns: int = 2
-	var width: float = (rect.size.x - reserved - gap) / float(columns)
-	var height: float = clampf((rect.size.y - 58.0 - gap * 2.0) / 3.0, 182.0, 228.0)
+	var columns: int = 3 if rect.size.x-reserved>=576. else 2
+	var rows=ceili(float(game.shop_offers.size())/columns)
+	var height=clampf(floorf((rect.size.y-52.-gap*(rows-1))/maxi(rows,1)),119.,212.)
 	var scroll := ScrollContainer.new()
 	scroll.name = "ShopOffersScroll"
 	scroll.position = rect.position + Vector2(reserved, 52.0)
@@ -667,10 +706,10 @@ func _build_shop(rect: Rect2) -> void:
 	var already_chosen=game.get("reward_taken")
 	if already_chosen==null: already_chosen=true
 	var boon_height: float=142. if not boons.is_empty() else 0.
-	area.custom_minimum_size = Vector2(rect.size.x - reserved - 8.0, boon_height+(height + gap) * 3.0 - gap)
+	area.custom_minimum_size = Vector2(rect.size.x - reserved - 8.0, boon_height+(height + gap) * rows - gap)
 	area.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(area)
-	width = (rect.size.x - reserved - gap - 16.0) / float(columns)
+	var width=floorf((rect.size.x-reserved-gap*(columns-1)-12.)/columns)
 	if not boons.is_empty():
 		var boon_title=_label("航段强化 · 三选一" if not bool(already_chosen) else "航段强化 · 已选择",20,Color("e7c88d"))
 		boon_title.position=Vector2(2,0); area.add_child(boon_title)
@@ -697,18 +736,24 @@ func _build_shop(rect: Rect2) -> void:
 		card.sold = bool(offer.sold)
 		card.name = "ShopOffer_%d" % index
 		card.position = Vector2(float(index % columns) * (width + gap), float(index / columns) * (height + gap))
-		card.position.y+=38.+boon_height
-		card.size = Vector2(width, height-38.)
+		card.position.y+=boon_height
+		card.size = Vector2(width, height)
 		var lock_button=_button("已锁定" if bool(offer.get("locked",false)) else "锁定",game.toggle_offer_lock.bind(index),Color("e7c88d"),30.)
 		lock_button.add_theme_font_size_override("font_size",14)
 		for style_name in ["normal","hover","pressed","disabled"]:
 			var lock_style: StyleBoxFlat=lock_button.get_theme_stylebox(style_name).duplicate()
 			lock_style.content_margin_top=3.; lock_style.content_margin_bottom=3.
 			lock_button.add_theme_stylebox_override(style_name,lock_style)
-		lock_button.name="ShopLock_%d"%index; lock_button.position=card.position-Vector2(0,38); lock_button.size=Vector2(width,30.); lock_button.disabled=bool(offer.sold); area.add_child(lock_button)
+		lock_button.name="ShopLock_%d"%index
+		lock_button.custom_minimum_size=Vector2(54.,24.)
+		lock_button.size=Vector2(64.,26.)
+		lock_button.position=card.position+Vector2(width-71.,6.)
+		lock_button.disabled=bool(offer.sold)
+		if bool(offer.get("locked",false)):lock_button.add_theme_color_override("font_color",UI.GOLD)
 		card.disabled = card.sold or game.dust < card.price or game.loadout.modules.size() >= 64
 		decorate_card(card, DATA.quality_color(row,card.item_level))
 		area.add_child(card)
+		area.add_child(lock_button)
 
 func _build_inspector(view: Vector2, center_x: float, center_width: float, top: float, bottom_height: float) -> void:
 	detail_panel = PanelContainer.new()
@@ -716,7 +761,7 @@ func _build_inspector(view: Vector2, center_x: float, center_width: float, top: 
 	var width: float = minf(420.0, center_width - 40.0)
 	var detail_top: float = top + (52.0 if mode == "shop" else 20.0)
 	var available_height: float = view.y - bottom_height - 20.0 - detail_top - 14.0
-	if mode == "shop": width = minf(350.0, center_width * 0.32)
+	if mode == "shop": width = minf(350.0, center_width * 0.29)
 	detail_panel.position = Vector2(center_x if mode == "shop" else center_x + (center_width - width) * 0.5, detail_top)
 	detail_panel.size = Vector2(width, minf(570.0, available_height))
 	detail_panel.add_theme_stylebox_override("panel", _box(Color("08111f"), Color("465669"), 9, 18))
@@ -803,11 +848,11 @@ func _update_detail() -> void:
 	_detail_text(str(row.name), 27, UI.TEXT)
 	if detail_pinned: _detail_text("已固定详情 · 点击其他物品切换",14,Color("83b9bb"))
 	var detail_level=int(game.loadout.find(preview_uid).get("level",1))
-	_detail_text("//%s  /  %s  /  占 %d 格" % [DATA.quality_name(row,detail_level), CATEGORY_NAMES.get(str(row.category), "模块"), int(row.width)], 16, DATA.quality_color(row,detail_level))
+	_detail_text("%s  /  %s  /  占 %d 格" % [DATA.quality_name(row,detail_level), CATEGORY_NAMES.get(str(row.category), "模块"), int(row.width)], 16, DATA.quality_color(row,detail_level))
 	var illustration := DetailIllustration.new()
 	illustration.item_id = str(row.id)
 	illustration.item_level = int(game.loadout.find(preview_uid).get("level", 1))
-	illustration.custom_minimum_size.y = 125.0
+	illustration.custom_minimum_size.y = 72. if mode=="shop" else 125.
 	illustration.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	detail_content.add_child(illustration)
 	var module: Dictionary = game.loadout.find(preview_uid)
@@ -871,7 +916,7 @@ func _update_detail() -> void:
 			if equipped:
 				actions.add_child(_button("卸下", drop_module.bind(preview_uid, -1), Color("92adca"), 37))
 			_detail_text("合成需要另一个同类、同级模块；最高 Lv.4。", 16, Color("7189a5"))
-	if module.is_empty() and editable() and is_instance_valid(game.get("lab")):
+	if mode=="editor" and module.is_empty() and editable() and is_instance_valid(game.get("lab")):
 		detail_controls.add_child(_button("试射此卡 / 不购买",game.lab.try_item.bind(str(row.id)),Color("91dcd4"),34))
 	_add_detail_close()
 
@@ -1032,14 +1077,14 @@ func _build_lab(rect: Rect2) -> void:
 	ranges.add_theme_font_size_override("font_size",13)
 	ranges.toggled.connect(func(value):
 		game.lab.show_ranges=value; game.lab.arena.preview_show_ranges=value; game.lab.arena.queue_redraw()
-		lab_status.text="青/金/紫线：A/B/C轨实际射程；仅试射显示" if value else "武器演奏声已移除")
+		lab_status.text=("青/金/紫/粉对应 A/B/C/D 轨射程" if game.loadout.track_count()>game.LOADOUT.TRACKS else "青/金/紫对应 A/B/C 轨射程") if value else "武器演奏声已移除")
 	options.add_child(ranges)
 	var solo=OptionButton.new(); solo.add_item("全部轨道")
 	for index in range(game.loadout.active_tracks): solo.add_item("查看 "+char(65+index))
 	solo.add_theme_font_size_override("font_size",13)
 	solo.item_selected.connect(func(index):
 		if index==0:
-			game.standard_music.track_mutes=[false,false,false]; game.lab.signature=""; game.lab.sync()
+			game.standard_music.track_mutes.fill(false); game.lab.signature=""; game.lab.sync()
 		else: game.lab.toggle_track(index-1,true))
 	options.add_child(solo);solo.visible=false
 	lab_status=_label("试射默认关闭；播放仅演示弹道，不播放武器配音。" if not bool(game.lab.active) else "弹道演示中；可暂停或关闭详情。",13,Color("6d899f")); lab_status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; column.add_child(lab_status)

@@ -5,6 +5,7 @@ const MASTER="GrooveFlight_Master"
 const MUSIC="GrooveFlight_Music"
 const WEAPONS="GrooveFlight_Weapons"
 const RHYTHM="GrooveFlight_rhythm"
+const KILL_CEILING_DB=-2.
 const DEFAULTS={"master":.75,"music":.75,"weapons":.255,"kill":.55,"pickup":.55,"shield":.55,"combat":.55,"ui":.55,"alerts":.55,"rhythm":.48}
 const COMBAT_PRESET={"music":.75,"weapons":0.,"kill":.35,"pickup":.32,"shield":.50,"combat":.20,"ui":.22,"alerts":.42,"rhythm":.36}
 const CONTROLS=[
@@ -50,12 +51,16 @@ static func ensure_buses() -> void:
 		if index<0:
 			AudioServer.add_bus(); index=AudioServer.bus_count-1; AudioServer.set_bus_name(index,pair[0])
 		if AudioServer.get_bus_send(index)!=pair[1]: AudioServer.set_bus_send(index,pair[1])
-	var rhythm_index=AudioServer.get_bus_index(RHYTHM)
-	if AudioServer.get_bus_effect_count(rhythm_index)==0:
-		var limiter=AudioEffectHardLimiter.new()
-		limiter.ceiling_db=-4.5
-		limiter.release=.06
-		AudioServer.add_bus_effect(rhythm_index,limiter)
+	_limit_bus(RHYTHM,-4.5)
+	_limit_bus(BUSES.kill,KILL_CEILING_DB)
+static func _limit_bus(bus: String,ceiling_db: float) -> void:
+	var index=AudioServer.get_bus_index(bus)
+	for i in AudioServer.get_bus_effect_count(index):
+		if AudioServer.get_bus_effect(index,i) is AudioEffectHardLimiter:return
+	var limiter=AudioEffectHardLimiter.new()
+	limiter.ceiling_db=ceiling_db
+	limiter.release=.06
+	AudioServer.add_bus_effect(index,limiter)
 static func apply(settings: Dictionary) -> void:
 	ensure_buses(); normalize(settings)
 	for key in DEFAULTS:

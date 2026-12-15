@@ -10,7 +10,7 @@ func verify_scheduled_finishes() -> void:
 		gate.set_stage(2)
 		var chart=GATE.CHART.data(planet)
 		for kind in ["hold","roll"]:
-			var supported=chart.events.filter(func(event):return gate._cue_kind(event)==kind)
+			var supported=chart.events.filter(func(event):return gate._cue_kind(event,true)==kind and not event.get("sustain_part",false))
 			check(not supported.is_empty(),"Authored gesture in "+planet+" / "+kind)
 			var cue: Dictionary=supported[0]
 			var length=float(cue.hold if kind=="hold" else cue.roll)

@@ -10,6 +10,8 @@ const GROWTH=preload("res://scripts/projectile_growth.gd")
 const BALANCE=preload("res://scripts/run_balance.gd")
 const ENDLESS=preload("res://scripts/endless_progression.gd")
 const TRACKS=3
+const MAX_TRACKS=4
+const TRACK_OFFSETS=[-17.,0.,17.,-32.]
 const STEPS=8
 const SEQUENCE_LOOP_SECONDS=1.5
 const SEQUENCE_STEP_SECONDS=SEQUENCE_LOOP_SECONDS/STEPS
@@ -86,6 +88,16 @@ func _init() -> void:
 	for row in C.rows(): _catalog[str(row.id)]=row
 	slots.resize(TRACKS*STEPS); slots.fill(-1)
 
+func track_count() -> int:
+	return active_tracks
+
+# This expands only the weapon sequencer. The playable chart stays on J/K/L.
+func unlock_extra_track() -> bool:
+	if active_tracks!=TRACKS or not valid():return false
+	for step in STEPS:slots.append(-1)
+	active_tracks=MAX_TRACKS
+	return true
+
 func set_doctrine(_id: String) -> bool:
 	doctrine_id="";return true
 
@@ -94,6 +106,7 @@ func item_allowed(id: String) -> bool:
 
 func _row(id: String) -> Dictionary: return _catalog.get(id,{})
 func reset() -> void:
+	active_tracks=TRACKS
 	phrase_offsets.clear()
 	endless_grants.clear()
 	modules.clear(); slots.resize(TRACKS*STEPS); slots.fill(-1); perks.clear(); boons.clear(); attribute_grants.clear()
@@ -102,7 +115,7 @@ func reset() -> void:
 	else: set_starters(["pulse","scatter","beam","pulse","nova"])
 
 func configure_live_rules() -> void:
-	active_tracks=3
+	active_tracks=TRACKS
 	audio_guard_enabled=true
 	slots.resize(TRACKS*STEPS); slots.fill(-1)
 	set_starters([])
@@ -212,7 +225,8 @@ func unequip_uid(uid: int) -> bool:
 	return true
 
 func valid() -> bool:
-	if slots.size()!=TRACKS*STEPS or modules.size()>INVENTORY_LIMIT: return false
+	if active_tracks<TRACKS or active_tracks>MAX_TRACKS: return false
+	if slots.size()!=active_tracks*STEPS or modules.size()>INVENTORY_LIMIT: return false
 	var owned: Dictionary={}; var seen: Dictionary={}
 	for module in modules:
 		var uid=int(module.get("uid",-1)); var row=_row(str(module.get("kind","")))
@@ -639,7 +653,9 @@ func add_boon(id: String,expedition: bool=false) -> bool:
 func boon_summary() -> Array[String]:
 	var result: Array[String]=[]
 	for grant in endless_grants.values():
-		result.append("%s ×%d%s"%[grant.name,grant.count," · 临时强化" if grant.temporary>0. else ""])
+		var count=int(grant.count)+int(grant.get("market_count",0))
+		if count>0 or grant.temporary>0.:
+			result.append(str(grant.name)+(" ×%d"%count if count>0 else "")+(" · 临时强化" if grant.temporary>0. else ""))
 	for boon in WAVE_BOONS:
 		var count=int(boons.get(str(boon.id),0))
 		if count>0: result.append(("%s（%d次）" if str(boon.get("operation","add"))=="multiply_once" else "%s ×%d") % [str(boon.name),count])

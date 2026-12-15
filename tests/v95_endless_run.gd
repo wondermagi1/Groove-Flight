@@ -16,7 +16,9 @@ func play_waves() -> void:
 		var settled=false
 		var start=float(game.wave_start)
 		var budget=int(game.wave_profile().budget)
-		for frame in range(801):
+		var gate=game.BALANCE.endless_gate(index)
+		var deadline=start+game.wave_profile().seconds
+		for frame in range(ceili(game.wave_profile().seconds*20.)+2):
 			var t=start+.05*frame
 			game.music.timeline=t
 			game.player=Vector2(sin(t*.36)*800.,sin(t*.57)*405.)
@@ -26,6 +28,11 @@ func play_waves() -> void:
 			while serial*game.LOADOUT.SEQUENCE_STEP_SECONDS<=t:
 				game.on_step(serial%8,serial,serial*game.LOADOUT.SEQUENCE_STEP_SECONDS)
 				serial+=1
+			# This lifecycle fixture deliberately finishes each gate just before timeout.
+			# Damage and failure thresholds are covered by v97_finale.
+			if gate and t>=deadline-.2:
+				for ship in game.enemies:
+					if ship.kind=="boss":game.hurt_enemy(ship,ship.max_hp,"pulse")
 			game._process(.05)
 			game.fx._process(.05)
 			if event.active(t):
@@ -43,6 +50,7 @@ func play_waves() -> void:
 		check(event.id.is_empty() and event.attempted==floori(index/4.),"One encounter per fourth wave "+str(index))
 		check((seen and settled) if index%4==0 else not (seen or settled),"Live event lifecycle "+str(index))
 		if game.state!="reward":return
+		if index==20:check(game.resolve_finale(true),"Choose extreme play after clear")
 		if not game.endless_rewards.offers.is_empty():
 			check(game.choose_endless_reward(0),"Claim exclusive choice "+str(index))
 		elif not game.rewards.is_empty():

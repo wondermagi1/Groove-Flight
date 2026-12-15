@@ -160,8 +160,7 @@ func _build_stars() -> void:
 func _build_interface() -> void:
 	title_label=_label("航图",31); title_label.position=Vector2(30,26); add_child(title_label)
 	subtitle_label=_label("选择航线",18,Color("7f96b2")); subtitle_label.position=Vector2(32,73); add_child(subtitle_label)
-	var return_state=game.get("solar_return_state")
-	back_button=_button("返回标题" if return_state=="title" else "返回霓光港",_back,Color("a0b0c9")); back_button.name="SolarBack"; add_child(back_button)
+	back_button=_button("返回标题",_back,Color("a0b0c9")); back_button.name="SolarBack"; add_child(back_button)
 	reset_button=_button("复位视角",reset_camera,Color("7f9cb9")); reset_button.name="ResetSolarCamera"; add_child(reset_button)
 	detail_panel=PanelContainer.new(); detail_panel.name="PlanetDetailPanel"; detail_panel.add_theme_stylebox_override("panel",_box(Color("0a111e"),Color("25364b"),22)); add_child(detail_panel)
 	var scroll=ScrollContainer.new(); scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED; detail_panel.add_child(scroll)
@@ -233,7 +232,7 @@ func _refresh_selection() -> void:
 	difficulty_box.add_item("标准航线")
 	difficulty_box.add_item("棱镜灾变 · 高压")
 	difficulty_box.select(difficulty)
-	difficulty_box.tooltip_text="标准航线允许重试按早的连打尾键，空拍误触时保留连击。"
+	difficulty_box.tooltip_text="标准航线在空拍误触时保留连击，演奏时有更长的预览时间。"
 	difficulty_box.item_selected.connect(func(index):game.settings.difficulty=index; game.save_settings(); _refresh_selection.call_deferred())
 	detail_content.add_child(difficulty_box)
 	if difficulty>0:

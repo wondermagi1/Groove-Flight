@@ -70,7 +70,6 @@ var expedition_shop_tier: int=1
 var wave_supply: int=0
 var run_shop_seconds: float=0.
 var run_total_seconds: float=0.
-var solar_return_state: String="hub"
 var energy_weapons=ENERGY_WEAPONS.new()
 var energy_renderer
 var loadout=LOADOUT.new()
@@ -108,6 +107,11 @@ var boon_redrawn=false
 var wave_choice=""
 var endless_pursuit=preload("res://scripts/endless_pursuit.gd").new()
 var endless_events=preload("res://scripts/endless_events.gd").new()
+var endless_director=preload("res://scripts/endless_director.gd").new()
+var endless_market=preload("res://scripts/endless_market.gd").new()
+var finale_pending=false
+var endless_cleared=false
+var endless_clears=0
 var endless_record={"wave":0,"score":0,"seconds":0.}
 var achievements=preload("res://scripts/flight_achievements.gd").new()
 var composer_autosave: Timer
@@ -121,7 +125,6 @@ var ui
 var background: ShaderMaterial
 var background_layer: CanvasLayer
 var post: ColorRect
-var hub
 var selected_ship: String="hex"
 var selected_pilot: String="echo"
 var move_speed: float=470.
@@ -344,6 +347,8 @@ func load_settings() -> void:
 	achievements.restore(config,self)
 
 func restore_endless_record(config: ConfigFile) -> void:
+	var clears=config.get_value("endless","clears",0)
+	endless_clears=clampi(clears,0,999999999) if clears is int else 0
 	endless_record={"wave":0,"score":0,"seconds":0.}
 	for key in endless_record:
 		var number=config.get_value("endless",key,0)
@@ -397,6 +402,7 @@ func save_settings() -> void:
 	config.set_value("fleet","ship",selected_ship); config.set_value("fleet","pilot",selected_pilot)
 	config.set_value("fleet","talents",talent_selection.duplicate())
 	config.set_value("endless","order",endless_order.duplicate())
+	config.set_value("endless","clears",endless_clears)
 	for key in endless_record:config.set_value("endless",key,endless_record[key])
 	store_planet_progress(config)
 	achievements.store(config)
@@ -506,7 +512,7 @@ func open_endless() -> void:
 	state="endless_setup";ui.refresh()
 
 func start_endless() -> void:
-	if state!="endless_setup" and not (endless_run and state=="defeat"):return
+	if state!="endless_setup" and not (endless_run and state in ["victory","defeat"]):return
 	if PLAYLIST.clean(endless_order).is_empty():return
 	save_settings()
 	start_run(0,"",false,true)
@@ -572,7 +578,7 @@ func start_run(seed_value: int=0,planet_id: String="",use_composition: bool=fals
 	background.set_shader_parameter("sky_tint",planet_rules.sky_tint)
 	BACKDROP_ASSETS.apply(background,active_planet,int(settings.background_quality),float(settings.background_exposure))
 	background.set_shader_parameter("deep_space",endless_run)
-	leave_hub()
+	_show_flight_layers()
 	receipt.reset(); pending_triggers.clear(); pending_projectiles.clear(); energy_weapons.clear(); root_budgets.clear(); results_tail=-1.; pending_resume=""
 	spawn_telegraphs.clear()
 	if is_instance_valid(lab): lab.deactivate()
@@ -580,6 +586,10 @@ func start_run(seed_value: int=0,planet_id: String="",use_composition: bool=fals
 	else: rng.seed=seed_value
 	run_seed=rng.seed
 	endless_events.reset(run_seed)
+	endless_director.clear()
+	endless_market.reset(run_seed)
+	finale_pending=false
+	endless_cleared=false
 	expedition.reset(active_planet,run_seed,not free_music_run and not is_preview and not endless_run)
 	weapon_beat_state.clear()
 	mixer.reset_feedback()
@@ -638,6 +648,18 @@ func _endless_rules(index: int) -> Dictionary:
 	rules.hp_scale=(1.+.105*rank+.055*late)*(1.18 if difficulty>0 else 1.)
 	rules.damage=(1.+.032*rank+.008*late)*(1.14 if difficulty>0 else 1.)
 	rules.enemy_speed=(1.+.012*rank+.003*late)*(1.05 if difficulty>0 else 1.)
+	var pressure=clampf((index-1.)/6.,0.,1.)
+	var extra=clampi(index-BALANCE.ENDLESS_CLEAR,0,60)
+	rules.enemy_speed*=1.+.34*pressure+(.21 if extra>0 else 0.)
+	rules.damage*=1.+.19*pressure
+	rules.bullet_speed=1.+.19*pressure
+	if extra>0:
+		rules.hp_scale*=1.44+.085*extra
+		rules.damage*=1.36+.035*extra
+		rules.bullet_speed=1.39
+	if BALANCE.endless_gate(index):
+		rules.boss_hp=BALANCE.endless_wave(index).boss_hp*(1.18 if difficulty>0 else 1.)
+		rules.bullet_speed+=.14
 	rules.drop_scale=1.
 	return rules
 func begin_wave() -> void:
@@ -650,6 +672,7 @@ func begin_wave() -> void:
 	spawn_telegraphs.clear()
 	wave+=1; wave_start=music.timeline; wave_spawn_start=total_spawned; wave_picked_start=picked; spawned=0;
 	if endless_run:
+		boss_down=false
 		endless_rewards.start_wave(self)
 		endless_pursuit.start_wave(self)
 		endless_events.begin(self)
@@ -663,6 +686,7 @@ func begin_wave() -> void:
 	notice=str(wave_profile().name) if endless_run else ("棱镜灾变 · " if difficulty>0 else "")+PLANETS.planet(active_planet).name+" / "+str(wave_profile().name)
 	notice_until=music.timeline+2.
 	if free_music_run: notice="乐谱试飞 · 无敌练习 · 不计航线战绩"; notice_until=INF
+	if endless_run:endless_director.begin(self)
 	mission.on_wave(self)
 
 func open_composer() -> void:
@@ -679,8 +703,7 @@ func close_composer() -> void:
 	if state not in ["composer","composer_loading"]: return
 	audio_transcriber.cancel(); composer_recognition.clear()
 	_save_composer_draft(); _restore_standard_music()
-	if composer_return_state=="title": return_title()
-	else: enter_hub()
+	return_title()
 func return_to_composer() -> void:
 	if not free_music_run: return
 	_restore_standard_music(); enemies.clear(); by_id.clear(); spatial.clear(); bullets.clear(); enemy_bullets.clear(); pickups.clear(); warnings.clear()
@@ -840,27 +863,24 @@ func update_composer_holds() -> void:
 			held.next=music.timeline+.125
 
 func select_planet(id: String) -> bool:
-	if not is_planet_unlocked(id) or state not in ["solar","hub","title","victory","defeat"]: return false
+	if not is_planet_unlocked(id) or state not in ["solar","title","victory","defeat"]: return false
 	selected_planet=id; save_settings(); return true
 func open_solar_map() -> void:
-	if state not in ["title","hub","hangar","victory","defeat"]: return
+	if state not in ["title","hangar","victory","defeat"]: return
 	_restore_standard_music()
-	solar_return_state="title" if state=="title" else "hub"
 	music.stop(); music._running=false; camera.enabled=false
 	for voice in voices: voice.stop()
-	if is_instance_valid(hub): hub.deactivate()
 	state="solar"; background_layer.visible=false; post.visible=false; fx.visible=false; ui.refresh()
 func close_solar_map() -> void:
 	if state!="solar": return
-	if solar_return_state=="title": return_title()
-	else: enter_hub()
+	return_title()
 func launch_selected_planet() -> bool:
 	if state!="solar" or not is_planet_unlocked(selected_planet): return false
 	return open_doctrine_selection(selected_planet)
 
 func open_doctrine_selection(planet_id: String) -> bool:
 	# Legacy callers (retry/menu) now launch directly, without a doctrine screen.
-	if state not in ["solar","title","hub","hangar","victory","defeat"] or planet_id not in PLANETS.IDS or not is_planet_unlocked(planet_id):return false
+	if state not in ["solar","title","hangar","victory","defeat"] or planet_id not in PLANETS.IDS or not is_planet_unlocked(planet_id):return false
 	start_run(0,planet_id);return true
 
 func choose_doctrine(_id: String) -> bool:
@@ -879,25 +899,17 @@ func open_next_planet() -> void:
 	if state!="victory": return
 	selected_planet=next_planet(); open_solar_map(); save_settings()
 
-func leave_hub() -> void:
-	if is_instance_valid(hub): hub.deactivate()
+func _show_flight_layers() -> void:
 	background_layer.visible=true; post.visible=true; fx.visible=true
 
-func enter_hub() -> void:
-	_restore_standard_music()
-	music.stop(); music._running=false; camera.enabled=false
-	for voice in voices: voice.stop()
-	enemies.clear(); by_id.clear(); spatial.clear(); bullets.clear(); enemy_bullets.clear(); pickups.clear(); warnings.clear()
-	fx.particles.clear(); fx.marks.clear(); pending_splits.clear()
-	state="hub"; background_layer.visible=false; post.visible=false; fx.visible=false
-	if not is_instance_valid(hub):
-		var hub_script=load("res://scripts/neon_hub.gd")
-		if hub_script==null:
-			state="title"; leave_hub(); ui.refresh(); return
-		hub=hub_script.new(); hub.game=self; add_child(hub)
-	hub.activate(); ui.refresh()
+func open_music_codex() -> void:
+	if state!="title":return
+	state="music_codex"
+	_sync_screen_music()
+	ui.refresh()
+
 func open_hangar() -> void:
-	if not is_instance_valid(hub) or state not in ["hub","hangar"]: enter_hub()
+	if state!="title":return
 	state="hangar"; ui.refresh()
 func open_talents() -> void:
 	if state not in ["title","hangar"]:return
@@ -909,11 +921,9 @@ func close_talents() -> void:
 	state=talent_return_state
 	ui.refresh()
 func close_hangar() -> void:
-	state="hub"
-	if is_instance_valid(hub): hub.activate()
-	ui.refresh()
+	if state=="hangar":return_title()
 func open_settings() -> void: show_settings()
-func can_edit() -> bool: return state=="editor" or state=="reward"
+func can_edit() -> bool: return state=="editor" or (state=="reward" and not finale_pending and not endless_market.opened)
 func refresh_loadout_stats() -> void:
 	stats_snapshot=loadout.stats(); event_snapshot=loadout.events()
 	if float(event_snapshot.get("salvage_guard",0.))<=0.: salvage_charge=0
@@ -932,7 +942,29 @@ func toggle_all_panels() -> void:
 		if not bool(settings[prefix+key]): show=true; break
 	for key in keys: settings[prefix+key]=show
 	save_settings(); ui.refresh()
+func open_endless_market() -> bool:
+	if state!="reward" or not endless_run or not endless_cleared or not reward_taken or finale_pending or endless_market.opened:return false
+	if is_instance_valid(lab):lab.deactivate()
+	endless_market.opened=true
+	ui.refresh()
+	return true
+
+func close_endless_market() -> void:
+	if state!="reward" or not endless_market.opened:return
+	endless_market.opened=false
+	ui.refresh()
+
+func resolve_finale(keep_playing: bool) -> bool:
+	if state!="reward" or not finale_pending or not endless_run:return false
+	finale_pending=false
+	if keep_playing:ui.refresh()
+	else:
+		state="combat"
+		finish_run(true)
+	return true
+
 func open_editor() -> void:
+	if finale_pending or endless_market.opened:return
 	if free_music_run: pause_game(); return
 	if state not in ["combat","reward"]: return
 	if endless_run and state=="reward" and (not endless_rewards.offers.is_empty() or not rewards.is_empty()):return
@@ -986,12 +1018,14 @@ func unequip_module(uid: int) -> bool:
 	weapon_beat_state.erase(str(uid))
 	editing_changed=true; selected_uid=uid; refresh_loadout_stats(); prepare_loadout(); sound("pickup",-18); ui.refresh(); return true
 func buy_offer(index: int) -> bool:
+	if finale_pending or endless_market.opened:return false
 	if state!="reward" or index<0 or index>=shop_offers.size(): return false
 	var transaction=loadout.buy(shop_offers[index],dust)
 	if not transaction.ok: return false
 	dust-=int(transaction.cost); shop_offers[index].sold=true; selected_uid=int(transaction.uid)
 	editing_changed=true; refresh_loadout_stats(); prepare_loadout(); sound("reward",-15); ui.refresh(); return true
 func shop_reroll() -> bool:
+	if finale_pending or endless_market.opened:return false
 	if state!="reward" or dust<shop_reroll_cost: return false
 	var locked: Array=[]
 	var open_slots: Array=[]
@@ -1046,6 +1080,7 @@ func merge_module(uid: int) -> bool:
 	if not can_edit() or not loadout.merge(uid): return false
 	selected_uid=uid; editing_changed=true; refresh_loadout_stats(); prepare_loadout(); sound("reward",-14); ui.refresh(); return true
 func continue_wave() -> bool:
+	if finale_pending or endless_market.opened:return false
 	if state!="reward" or loadout.equipped_weapons()==0: return false
 	if endless_run and not endless_rewards.offers.is_empty():return false
 	if not expedition.enabled and not reward_taken and not rewards.is_empty(): return false
@@ -1081,6 +1116,7 @@ func choose_reward(index: int) -> bool:
 	state="combat"; music.hold(false); begin_wave(); ui.refresh(); return true
 
 func redraw_endless_boons() -> bool:
+	if finale_pending or endless_market.opened:return false
 	if not endless_run or state!="reward" or reward_taken or boon_redrawn or rewards.size()!=3 or not endless_rewards.offers.is_empty():return false
 	rewards=PROGRESSION.choices(self,rewards)
 	boon_redrawn=true
@@ -1088,6 +1124,7 @@ func redraw_endless_boons() -> bool:
 	return true
 
 func choose_boon(index: int) -> bool:
+	if finale_pending or endless_market.opened:return false
 	if state!="reward" or reward_taken or index<0 or index>=rewards.size(): return false
 	if endless_run and not endless_rewards.offers.is_empty():return false
 	var boon=rewards[index]
@@ -1105,6 +1142,7 @@ func choose_boon(index: int) -> bool:
 	sound("reward",-7); ui.refresh(); return true
 
 func choose_endless_reward(index: int) -> bool:
+	if finale_pending or endless_market.opened:return false
 	if index<0 or index>=endless_rewards.offers.size():return false
 	var title=ENDLESS_REWARDS.title(endless_rewards.offers[index])
 	if not endless_rewards.choose(self,index):return false
@@ -1136,7 +1174,7 @@ func return_title() -> void:
 	if is_instance_valid(lab): lab.deactivate()
 	if state in ["composer","composer_loading"]: _save_composer_draft()
 	_restore_standard_music()
-	leave_hub()
+	_show_flight_layers()
 	energy_weapons.clear()
 	music.stop(); music._running=false; camera.enabled=false; state="title"
 	for voice in voices: voice.stop()
@@ -1169,13 +1207,18 @@ func resolve_rhythm(now: float) -> void:
 	for event in rhythm.advance(now):dispatch_trigger(event)
 func _play_rhythm_feedback(event: Dictionary) -> void:
 	if state=="combat" and rhythm_required():overdrive.judge(event,rhythm.rewards.perfect_chain)
-	if state=="combat" and endless_run:endless_rewards.judge(self,event)
+	if state=="combat" and endless_run:
+		endless_rewards.judge(self,event)
+		endless_director.judge(self,event)
 	if state=="combat" and rhythm_required() and not standard_music.stream_paused and not standard_music._begin_pending:
 		mixer.rhythm_feedback(event)
 func set_rhythm_offset(value: float) -> void:
 	settings.rhythm_offset_ms=clampf(value,-150.,150.);rhythm.offset_seconds=float(settings.rhythm_offset_ms)*.001
 	if rhythm_required():resync_pending()
 	save_settings()
+func overdrive_bonus_percent() -> int:
+	return 65 if endless_run and endless_market.owned.has("overdrive") else overdrive.BONUS_PERCENT
+
 func activate_overdrive() -> bool:
 	if state!="combat" or not rhythm_required() or standard_music._begin_pending or standard_music.stream_paused:return false
 	return overdrive.activate(standard_music.input_time())
@@ -1234,7 +1277,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if state=="editor": close_editor()
 		elif state in ["combat","reward"]: open_editor()
 	elif event.is_action_pressed("pause"):
-		if state in ["composer","composer_loading"]: close_composer()
+		if state=="reward" and endless_market.opened:close_endless_market()
+		elif state in ["composer","composer_loading"]: close_composer()
 		elif state=="solar": close_solar_map()
 		elif state=="doctrine": cancel_doctrine_selection()
 		elif state=="editor": close_editor()
@@ -1314,6 +1358,7 @@ func _process(delta: float) -> void:
 	var shopping=state=="reward" or (state=="editor" and editor_return=="reward") or (state=="weapon_codex" and (weapon_codex_return_state=="reward" or (weapon_codex_return_state=="editor" and editor_return=="reward")))
 	if shopping and not is_preview: run_shop_seconds+=delta
 	_sync_screen_music()
+	background.set_shader_parameter("title_scene",state=="title")
 	background.set_shader_parameter("travel",music.timeline*.15 if state in ["combat","editor","reward","paused"] else float(Time.get_ticks_msec())*.00015)
 	background.set_shader_parameter("music_pulse",music.pulse()*float(settings.background_motion) if state=="combat" else 0.)
 	var boosted=state=="combat" and overdrive.active(music.timeline)
@@ -1327,6 +1372,9 @@ func _process(delta: float) -> void:
 	background.set_shader_parameter("world_position",camera.position if camera.enabled else Vector2.ZERO)
 	if state=="combat":
 		var dt=minf(delta,.06)
+		if endless_run and BALANCE.endless_gate(wave) and (boss_down or music.timeline-wave_start>=wave_profile().seconds):
+			check_wave()
+			return
 		_sample_expedition()
 		rhythm_tick()
 		mission.step(self)
@@ -1334,10 +1382,12 @@ func _process(delta: float) -> void:
 		for i in range(flight_trail.size()-1,-1,-1):
 			flight_trail[i].life-=delta
 			if flight_trail[i].life<=0: flight_trail.remove_at(i)
-		health=minf(float(stats_snapshot.max_health),health+float(stats_snapshot.regen)*dt)
+		_passive_repair(float(stats_snapshot.regen)*dt)
 		if music.timeline>=shield_until: shield_points=0
 		flush_triggers(); update_composer_holds(); update_spawn_telegraphs()
-		if endless_run:endless_events.step(self,dt)
+		if endless_run:
+			endless_events.step(self,dt)
+			if state=="combat":endless_director.step(self)
 		if state!="combat":return
 		update_enemies(dt)
 		if state!="combat": return
@@ -1380,7 +1430,7 @@ func _sync_screen_music() -> void:
 	if state=="settings": candidate=previous_state
 	if is_instance_valid(mixer): mixer.set_combat_state("settings" if state=="settings" else candidate)
 	if is_instance_valid(menu_music) and menu_music.stream!=null:
-		var wants=candidate in ["title","hub","hangar","solar","doctrine","talents","endless_setup"] and not is_preview and not free_music_run
+		var wants=candidate in ["title","hangar","solar","doctrine","talents","endless_setup"] and not is_preview and not free_music_run
 		if wants and not menu_music.has_stream_playback(): menu_music.play()
 		elif not wants and menu_music.has_stream_playback(): menu_music.stop()
 	for recorded_player in recorded_weapon_players.values():
@@ -1417,10 +1467,10 @@ func on_step(index: int,serial: int,deadline: float) -> void:
 	for enemy in enemies:
 		if enemy.hp<=0: continue
 		if enemy.kind=="elite" and not enemy.has("mars_role") and not enemy.has("rapid_elite") and posmod(serial+int(enemy.uid)*2,32)==0: enemy_fire(enemy)
-		if enemy.kind=="boss": boss_step(enemy,serial)
+		if enemy.kind=="boss" and not endless_run: boss_step(enemy,serial)
 	if free_music_run: return
 	if posmod(serial,16)==0:
-		health=minf(float(stats_snapshot.max_health),health+float(event_snapshot.get("heal_bar",0)))
+		_passive_repair(float(event_snapshot.get("heal_bar",0)))
 	if rhythm_required():rhythm_tick()
 	else:
 		for trigger in loadout.advance_step(index,serial):
@@ -1459,8 +1509,8 @@ func spawn_for_step(serial: int) -> void:
 		return
 	var config=wave_profile(); var elapsed=music.timeline-wave_start
 	receipt.count("spawn_checks")
-	var batch=mini(34,8+wave) if endless_run else ARRIVAL.batch_size(wave,int(config.budget),str(config.formation))
-	var dispatch_seconds=maxf(1.,float(config.seconds)-ARRIVAL.WARNING_SECONDS-(.8 if endless_run else .5))
+	var batch=int(config.batch) if endless_run else ARRIVAL.batch_size(wave,int(config.budget),str(config.formation))
+	var dispatch_seconds=maxf(1.,float(config.seconds)-ARRIVAL.WARNING_SECONDS-(2.8 if endless_run and wave>=3 else (.8 if endless_run else .5)))
 	var desired=mini(int(config.budget),batch+int(maxf(0.,elapsed)/dispatch_seconds*(int(config.budget)-batch)))
 	var reserved=0
 	for plan in spawn_telegraphs:
@@ -1481,7 +1531,8 @@ func spawn_wave_group(amount: int,style: String,boss_support: bool=false,landing
 	# One model per arrival. The grid is a birth arrangement, never an AI group.
 	var kind="mote"
 	if endless_run:
-		var group=floori(float(spawned+reserved)/mini(34,8+wave))
+		var group=floori(float(spawned+reserved)/wave_profile().batch)
+		style=endless_director.formation(self,group,style)
 		kind=PROGRESSION.arrival_kind(wave,group,run_seed)
 	elif boss_support:kind="dart" if rng.randf()<.25 else "mote"
 	elif wave>1:kind=PLANETS.kind(active_planet,wave-1,rng.randi_range(0,19),difficulty)
@@ -1524,7 +1575,8 @@ func update_spawn_telegraphs() -> void:
 			enemy.angle=(Vector2(enemy.at)-Vector2(plan.center)).angle() if str(plan.get("shape",""))=="radial_bloom" else (player-Vector2(enemy.at)).angle()
 			members.append(enemy)
 			if bool(plan.wave_budget): spawned+=1
-		if not endless_run:SWARM.MANEUVER.assign_batch(members,plan.center,player,visible_world(),music.timeline,str(plan.get("shape","battalion_grid")),plan.deployment)
+		if endless_run:endless_director.deploy(self,members,plan.shape)
+		else:SWARM.MANEUVER.assign_batch(members,plan.center,player,visible_world(),music.timeline,str(plan.get("shape","battalion_grid")),plan.deployment)
 		spawn_telegraphs.remove_at(i)
 		if not members.is_empty() and bool(plan.get("beacon_crest",false)):
 			expedition.beacon_crest_at=music.timeline
@@ -1571,7 +1623,9 @@ func spawn_enemy(kind: String,position: Vector2=Vector2.INF,regular_reinforcemen
 	elif kind=="mirror": enemy.damage*=1.10
 	next_enemy+=1; enemies.append(enemy); by_id[enemy.uid]=enemy
 	total_spawned+=1
-	if kind=="boss": BOSS_SCORE.install(self,enemy)
+	if kind=="boss":
+		if endless_run:endless_director.install(self,enemy)
+		else:BOSS_SCORE.install(self,enemy)
 	spawn_log.append({"wave":wave,"kind":kind,"at":position,"time":music.timeline})
 	if spawn_log.size()>1500: spawn_log.pop_front()
 	if kind in ["elite","boss"]: fx.ring(position,Color("e68cad"),85,.5)
@@ -1589,6 +1643,8 @@ func update_enemies(delta: float) -> void:
 			var owner: Dictionary=by_id.get(int(enemy.boss_owner),{})
 			if owner.is_empty() or owner.hp<=0: enemy.hp=0.; continue
 			enemy.at=owner.at+Vector2.from_angle(float(enemy.node_angle)+music.timeline*.12)*(float(owner.radius)+48.)
+		elif enemy.kind=="boss" and endless_run:
+			endless_director.flagship(self,enemy,delta)
 		elif enemy.kind=="boss":
 			var age=maxf(0.,music.timeline-float(enemy.born))
 			var approach=pow(1.-clampf(age/2.4,0.,1.),2.)
@@ -1611,6 +1667,7 @@ func update_enemies(delta: float) -> void:
 			ENDLESS_ELITE.update(self,enemy,delta)
 		elif SWARM.is_ordinary(enemy):
 			SWARM.update(enemy,music.timeline,player)
+			if endless_run and enemy.has("ranged_at"):endless_director.aim(self,enemy)
 		elif not FORMATION.update(enemy,music.timeline,delta,player):
 			enemy.at+=to_player.normalized()*float(enemy.speed)*delta
 		mission.enemy_contact(self,enemy,previous_at)
@@ -1691,8 +1748,8 @@ func fire_weapon(trigger: Dictionary) -> void:
 	if not prism_cross: facing=direction
 	direction=direction.rotated(float(trigger.get("angle",0)))
 	var motion: Dictionary=trigger.get("trajectory",{})
-	var track=clampi(int(trigger.get("track",floori(float(trigger.get("source_slot",trigger.get("slot",8)))/8.))),0,2)
-	var origin=player+direction.orthogonal()*([-17.,0.,17.][track]+float(motion.get("offset_side",0.)))+direction*float(motion.get("offset_forward",0.))
+	var track=clampi(int(trigger.get("track",floori(float(trigger.get("source_slot",trigger.get("slot",8)))/8.))),0,loadout.track_count()-1)
+	var origin=player+direction.orthogonal()*(LOADOUT.TRACK_OFFSETS[track]+float(motion.get("offset_side",0.)))+direction*float(motion.get("offset_forward",0.))
 	var color=C.color(str(trigger.kind)); var damage=float(trigger.damage)
 	var count=int(trigger.count) if bool(trigger.get("rhythm_count_scaled",false)) else full_salvo_count(trigger)
 	var kind=str(trigger.kind); var family=trigger_family
@@ -1987,6 +2044,7 @@ func update_bullets(frame_delta: float) -> void:
 			bullet.retiring=true; bullet.fade_age=0.; bullet.life=VISUALS.RANGE_FADE_SECONDS
 func hurt_enemy(enemy: Dictionary,damage: float,kind: String,context: Dictionary={},allow_procs: bool=true,visual_color: Color=Color.TRANSPARENT,_source_point: Vector2=Vector2.INF) -> void:
 	if damage<=0 or enemy.hp<=0 or state!="combat": return
+	if endless_run and enemy.kind=="boss" and music.timeline-wave_start>=wave_profile().seconds:return
 	if endless_run and enemy.kind=="elite" and allow_procs and bool(context.get("endless_elite_bonus",false)):damage*=1.12
 	if MISSION.MARS.exposed(enemy,music.timeline):
 		damage*=1.25
@@ -2019,7 +2077,7 @@ func hurt_enemy(enemy: Dictionary,damage: float,kind: String,context: Dictionary
 		receipt.count("formation_command_breaks")
 		fx.ring(enemy.at,Color("ffb56f"),92.,.38)
 	var effects: Dictionary=context.get("events",event_snapshot)
-	health=minf(float(stats_snapshot.get("max_health",10)),health+float(effects.get("heal_kill",0)))
+	_passive_repair(float(effects.get("heal_kill",0)))
 	var color=C.color(kind) if not C.item(kind).is_empty() else Color("ffcf88")
 	if allow_procs and float(effects.get("explode_kill",0))>0 and proc_queue.size()<128:
 		var value=float(effects.explode_kill)
@@ -2033,7 +2091,12 @@ func hurt_enemy(enemy: Dictionary,damage: float,kind: String,context: Dictionary
 		if not owner.is_empty() and owner.hp>0.:
 			var structural=context.duplicate(true); structural.structural=true; structural.depth=1
 			hurt_enemy(owner,float(owner.max_hp)*.08,kind,structural,false)
-	if enemy.kind=="boss": boss_down=true
+	if enemy.kind=="boss":
+		boss_down=true
+		if endless_run:
+			enemy_bullets.clear()
+			warnings.clear()
+			endless_director.clear()
 	if enemy.kind=="splitter": pending_splits.append({"at":enemy.at,"count":3,"maneuver":enemy.get("maneuver",{}).duplicate(true)})
 	# Preserve the small early-planet bonuses:1.08x yields an occasional extra
 	# star rather than rounding every normal enemy back down to1 forever.
@@ -2044,6 +2107,10 @@ func hurt_enemy(enemy: Dictionary,damage: float,kind: String,context: Dictionary
 	# tolerance prevents losing a whole earned star at an integer boundary.
 	var amount=maxi(1,floori(drop_fraction+.00000001)); drop_fraction=maxf(0.,drop_fraction-float(amount))
 	var item={"at":enemy.at,"amount":amount,"heal":rng.randf()<minf(.3,.055+float(stats_snapshot.get("luck",0))*.001),"life":75. if mission.is_beacon_defense() else 36.}
+	if endless_run:
+		if item.heal and music.timeline>=endless_director.next_heal_drop:
+			endless_director.next_heal_drop=music.timeline+(8. if wave>20 else 5.)
+		else:item.heal=false
 	if expedition.enabled and active_planet=="mercury":
 		mercury_drop_remainder+=amount*BALANCE.MERCURY_KILL_LOOT_BONUS
 		var bonus=floori(mercury_drop_remainder+.00000001)
@@ -2099,10 +2166,11 @@ func collect_pickup(item: Dictionary,with_sound: bool=true) -> void:
 	var amount=int(item.get("amount",1)); dust+=amount
 	picked+=amount
 	if endless_run:endless_rewards.collect(self,amount,with_sound)
-	if item.get("heal",false): health=minf(health+1,loadout.max_health)
-	health=minf(float(stats_snapshot.get("max_health",10)),health+float(event_snapshot.get("heal_pickup",0))*int(item.get("heal_units",amount)))
+	if not endless_run or with_sound:
+		if item.get("heal",false):health=minf(health+1,loadout.max_health)
+		_passive_repair(float(event_snapshot.get("heal_pickup",0))*int(item.get("heal_units",amount)))
 	if with_sound: sound("pickup",-15,1.+(picked%3)*.025)
-	if state=="combat" and amount>0 and float(event_snapshot.get("salvage_guard",0.))>0.:
+	if state=="combat" and (with_sound or not endless_run) and amount>0 and float(event_snapshot.get("salvage_guard",0.))>0.:
 		charge_salvage_guard(amount)
 func charge_salvage_guard(amount: int) -> void:
 	const COST=8
@@ -2125,9 +2193,13 @@ func _grant_player_guard(duration: float) -> void:
 	fx.shield(player,Color("73e9ff"),112.)
 	sound("shield",-8.,1.)
 	request_music_space(.32)
+func _passive_repair(amount: float) -> void:
+	if amount<=0. or (endless_run and music.timeline<endless_director.repair_after):return
+	health=minf(float(stats_snapshot.max_health),health+amount)
+
 func hurt_player(amount: float) -> void:
 	if free_music_run: return
-	if state!="combat" or invulnerable>0 or dash_left>0 or music.timeline<player_guard_until: return
+	if state!="combat" or invulnerable>0 or dash_left>0 or music.timeline<player_guard_until or (endless_run and boss_down): return
 	if shield_points>0 and music.timeline<shield_until:
 		shield_points=maxf(0,shield_points-1); invulnerable=.25
 		shield_renderer.impact(music.timeline)
@@ -2138,9 +2210,14 @@ func hurt_player(amount: float) -> void:
 			_grant_player_guard(.3)
 			return
 		received=endless_rewards.damage_taken(received)
+		# A fresh hull hit briefly interrupts passive recovery. Dodging restores
+		# the full build; actual medkits and performance rewards remain immediate.
+		if received>0.:endless_director.repair_after=music.timeline+1.2
 	receipt.received+=received; receipt.death_reason=last_damage_reason
 	health=maxf(0,health-received); invulnerable=.8
-	if health>0: _grant_player_guard(3.)
+	var guard=BALANCE.endless_guard(wave) if endless_run else 3.
+	invulnerable=minf(invulnerable,guard)
+	if health>0: _grant_player_guard(guard)
 	fx.burst(player,Color("ff779d"),16,220)
 	if health<=0: sound("hit",-6); finish_run(false)
 func featured_shop_item() -> String:
@@ -2205,9 +2282,16 @@ func check_wave() -> void:
 		notice=str(PLANETS.planet(active_planet).bossname);notice_until=music.timeline+2.
 		return
 	var config=wave_profile()
-	if music.timeline-wave_start<float(config.seconds): return
+	if endless_run and config.gate:
+		if not boss_down:
+			if music.timeline-wave_start>=float(config.seconds):
+				receipt.death_reason="旗舰未在 %d 秒内击破"%int(config.seconds)
+				finish_run(false)
+			return
+	elif music.timeline-wave_start<float(config.seconds):return
 	if endless_run:
-		endless_events.expire(self)
+		endless_director.clear()
+		if music.timeline>=endless_events.ends:endless_events.expire(self)
 		endless_events.clear()
 	spawn_telegraphs.clear()
 	mission.wave_cleared(self)
@@ -2215,7 +2299,7 @@ func check_wave() -> void:
 	# fake kills or loot, rather than making a large arena a tedious cleanup hunt.
 	for enemy in enemies:
 		if enemy.hp>0: fx.ring(enemy.at,Color("7585ac"),55,.22)
-	var retreat_count=enemies.size()
+	var retreat_count=enemies.filter(func(ship):return ship.hp>0.).size()
 	enemies.clear(); by_id.clear(); spatial.clear()
 	# Collect earned drops on transition so the shop never strands rewards.
 	for item in pickups: collect_pickup(item,false)
@@ -2234,6 +2318,12 @@ func check_wave() -> void:
 	if endless_run:
 		PROGRESSION.expire(loadout)
 		refresh_loadout_stats()
+		if wave==BALANCE.ENDLESS_CLEAR and not endless_cleared:
+			endless_cleared=true
+			finale_pending=true
+			endless_clears+=1
+			_record_endless_result()
+		if endless_cleared:endless_market.refresh(self,true)
 		boon_redrawn=false
 		wave_choice=""
 		var tracks={}
@@ -2243,27 +2333,35 @@ func check_wave() -> void:
 		rewards=PROGRESSION.choices(self) if endless_rewards.offers.is_empty() else []
 	else:rewards=loadout.wave_boon_choices(rng)
 	state="reward"; music.hold(true); sound("reward",-9); ui.refresh()
+func _record_endless_result() -> void:
+	endless_record.wave=maxi(int(endless_record.wave),wave)
+	endless_record.score=maxi(int(endless_record.score),score)
+	endless_record.seconds=maxf(float(endless_record.seconds),music.timeline)
+	achievements.observe(self)
+	save_settings()
+
 func finish_run(won: bool) -> void:
 	if state!="combat" or is_preview: return
 	if free_music_run: return_to_composer(); return
 	# A key released over the results must not turn an unfinished hold into a miss.
-	if endless_run:endless_events.clear()
+	if endless_run:
+		endless_events.clear()
+		endless_director.clear()
 	rhythm.down.clear()
 	if won:
 		for item in pickups: collect_pickup(item,false)
 		pickups.clear()
-	receipt.end_wave(wave,music.timeline-wave_start,picked-wave_picked_start,total_spawned-wave_spawn_start,0)
+	# Wave 20 was already banked before the pilot chose to end the run.
+	if not (endless_run and won and endless_cleared):
+		receipt.end_wave(wave,music.timeline-wave_start,picked-wave_picked_start,total_spawned-wave_spawn_start,0)
 	pending_triggers.clear(); pending_projectiles.clear(); energy_weapons.clear(); results_tail=Time.get_ticks_msec()*.001+1.
 	run_total_seconds=music.timeline+run_shop_seconds
 	_record_expedition("victory" if won else "defeat")
 	if endless_run:
-		endless_record.wave=maxi(int(endless_record.wave),wave)
-		endless_record.score=maxi(int(endless_record.score),score)
-		endless_record.seconds=maxf(float(endless_record.seconds),music.timeline)
-		achievements.observe(self)
-		state="defeat"
+		state="victory" if won else "defeat"
 		enemy_bullets.clear();warnings.clear();music.hold(false)
-		save_settings();ui.refresh()
+		_record_endless_result()
+		ui.refresh()
 		return
 	state="victory" if won else "defeat"; best=maxi(best,score)
 	var record=planet_record(active_planet); record.attempts+=1
@@ -2288,7 +2386,7 @@ static func polygon(at: Vector2,radius: float,sides: int,angle: float=0.) -> Pac
 	for i in range(sides): points.append(at+Vector2.from_angle(angle+i*TAU/sides)*radius)
 	return points
 func _draw() -> void:
-	if state=="title" or not background_layer.visible:
+	if state in ["title","music_codex"] or not background_layer.visible:
 		fleet_batch.visible=false; weapon_renderer.visible=false; shield_renderer.visible=false; energy_renderer.visible=false; return
 	var visible_rect=visible_world().grow(140.)
 	energy_renderer.visible=true; energy_renderer.update_packets(energy_weapons.visuals,music.timeline,visible_rect)
@@ -2299,12 +2397,22 @@ func _draw() -> void:
 	draw_rect(field(),Color(.10,.29,.49,.40),false,5.)
 	mission.draw_world(self)
 	expedition.draw_world(self)
-	if endless_run and state=="combat":preload("res://scripts/endless_event_view.gd").draw_world(self)
+	if endless_run and state=="combat":
+		preload("res://scripts/endless_event_view.gd").draw_world(self)
+		endless_director.draw(self)
 	for plan in spawn_telegraphs: ARRIVAL.draw_warning(self,plan,music.timeline,visible_world())
 	if is_preview and preview_show_ranges: draw_preview_ranges()
 	for item in pickups:
 		var color=Color("80efb1") if item.heal else Color("f4d88b")
-		draw_colored_polygon(polygon(item.at,5 if not item.heal else 8,4,PI*.25),color)
+		if not visible_rect.has_point(item.at):continue
+		if item.heal:
+			draw_circle(item.at,13.,Color(color,.14))
+			draw_circle(item.at,10.,Color("102839"))
+			draw_arc(item.at,9.,0.,TAU,16,color,1.6,true)
+			for axis in [Vector2.RIGHT,Vector2.DOWN]:draw_line(item.at-axis*5.,item.at+axis*5.,color,3.,true)
+		else:
+			draw_colored_polygon(polygon(item.at,6.,4,0.),Color("cf8959"))
+			draw_colored_polygon(polygon(item.at+Vector2.UP,3.8,4,0.),Color("fff2b4"))
 	for warning in warnings:
 		var remaining=maxf(0,float(warning.target)-music.timeline)
 		var progress=clampf(1.-remaining/maxf(.001,float(warning.target)-float(warning.get("born",music.timeline))),0.,1.)
@@ -2366,6 +2474,13 @@ func _draw() -> void:
 		if overdrive.active(music.timeline):
 			RHYTHM_SKIN.overdrive_wings(self,player,facing.angle(),overdrive_pulse,bool(settings.reduced_fx))
 		RHYTHM_SKIN.volley_glint(self,player,facing.angle(),music.timeline-rhythm.last_volley_at,rhythm.score.ratio>1.,bool(settings.reduced_fx))
+	if state=="combat" and not is_preview:
+		# Keep the pilot legible in a crowd without covering any projectile.
+		var beacon=Color("86f5ff") if health>stats_snapshot.max_health*.28 else Color("ffb482")
+		for side in [0.,PI]:
+			var orbit=facing.angle()+side
+			draw_arc(player,34.,orbit+1.07,orbit+2.07,12,Color("03091c",.86),5.,true)
+			draw_arc(player,34.,orbit+1.07,orbit+2.07,12,Color(beacon,.84),1.8,true)
 	ART.draw_ship(self,player,16.,facing.angle(),selected_ship,pulse,opacity,engine_thrust)
 	shield_renderer.update_state(player,music.timeline,player_guard_until-music.timeline,player_guard_started,shield_points>0 and music.timeline<shield_until,bool(settings.reduced_fx))
 	for i in range(loadout.slots.size()):
@@ -2420,7 +2535,7 @@ func _draw_formation_status(enemy: Dictionary,pulse: float) -> void:
 
 func draw_preview_ranges() -> void:
 	var target=nearest(player)
-	var colors=[Color("68e8dc"),Color("f1c36e"),Color("b69bf2")]
+	var colors=[Color("68e8dc"),Color("f1c36e"),Color("b69bf2"),Color("ff98bb")]
 	for head in loadout.heads():
 		var uid=int(loadout.slots[head])
 		var row=loadout.find(uid)
@@ -2429,12 +2544,12 @@ func draw_preview_ranges() -> void:
 		var family=str(actual.get("family",actual.get("kind","")))
 		if family in ["support","defense"]: continue
 		var reach=EMISSION.weapon_reach(float(actual.get("speed",600.)),float(actual.get("life",2.)))
-		var track=clampi(floori(float(head)/8.),0,2)
+		var track=clampi(floori(float(head)/8.),0,loadout.track_count()-1)
 		var color=Color(colors[track],.34)
 		var pattern=str(C.item(str(row.kind)).get("emission",""))
 		var direction=_weapon_direction(_weapon_target(actual,target),EMISSION.mounted(pattern)).rotated(float(actual.get("angle",0.)))
 		var motion: Dictionary=actual.get("trajectory",{})
-		var origin=player+direction.orthogonal()*([-17.,0.,17.][track]+float(motion.get("offset_side",0.)))+direction*float(motion.get("offset_forward",0.))
+		var origin=player+direction.orthogonal()*(LOADOUT.TRACK_OFFSETS[track]+float(motion.get("offset_side",0.)))+direction*float(motion.get("offset_forward",0.))
 		if ENERGY_WEAPONS.handles(str(row.kind)):
 			if family=="beam":
 				for ray in ENERGY_WEAPONS.rays(str(row.kind),origin,direction,int(actual.count),float(actual.spread),music.timeline): draw_dashed_line(ray.a,Vector2(ray.a)+Vector2(ray.axis)*reach,Color(color,.48),1.4,14.,true)
@@ -2494,7 +2609,7 @@ func dispatch_trigger(trigger: Dictionary) -> void:
 	if state!="combat": return
 	if rhythm_required() and not bool(trigger.get("rhythm_authorized",false)):return
 	if rhythm_required() and bool(trigger.get("rhythm_scored_auto",false)):
-		var track=clampi(int(trigger.rhythm_track),0,2)
+		var track=clampi(int(trigger.rhythm_track),0,loadout.track_count()-1)
 		var full=full_salvo_count(trigger)
 		var ratio=float(trigger.get("rhythm_ratio",rhythm.score.ratio))
 		var scaled=rhythm.score.projectile_count(int(trigger.uid),track,full,C.GROWTH.count_limit(C.item(str(trigger.kind))),ratio)
@@ -2506,7 +2621,7 @@ func dispatch_trigger(trigger: Dictionary) -> void:
 		# Apply once at the scheduled song landing. Projectiles keep their launch
 		# damage across expiry and secondary hits never apply this multiplier again.
 		if overdrive.active(float(trigger.deadline)):
-			trigger.damage*=1.+overdrive.BONUS_PERCENT*.01
+			trigger.damage*=1.+overdrive_bonus_percent()*.01
 	fire_log.append({"step":posmod(int(trigger.serial),8),"track":trigger.get("track",0),"uid":trigger.uid,"serial":trigger.serial,"deadline":trigger.deadline,"actual":music.timeline,"kind":trigger.kind,"voice":trigger.voice,"pitch":trigger.get("pitch",0),"cadence_step":trigger.get("cadence_step",0),"cadence_scale":trigger.get("cadence_scale",1.),"pilot":trigger.get("pilot",""),"repeat_index":trigger.get("repeat_index",0),"event_id":trigger.event_id})
 	fire_log.back().count=int(trigger.get("count",0));fire_log.back().full_count=int(trigger.get("rhythm_full_count",trigger.get("count",0)))
 	fire_log.back().rhythm_ratio=float(trigger.get("rhythm_ratio",1.))
@@ -2530,10 +2645,11 @@ func split_projectile(bullet: Dictionary,enemy: Dictionary) -> void:
 		child.family=bullet.get("family","pulse"); child.context=context.duplicate(true); child.context.depth=depth+1
 		child.context.trajectory={}; child.hit[enemy.uid]=true
 		VISUALS.individualize(child,i,music.timeline,int(bullet.get("flight_seed",context.get("root_uid",0))),int(context.get("serial",0)),true)
-		if str(child.kind) in VISUALS.MOVING_IDS and str(child.family)!="orbit": PROJECTILE_FIELDS.setup(child,motion,i,count,Vector2(bullet.at),music.timeline,clampi(floori(float(context.get("slot",0))/8.),0,2))
+		if str(child.kind) in VISUALS.MOVING_IDS and str(child.family)!="orbit": PROJECTILE_FIELDS.setup(child,motion,i,count,Vector2(bullet.at),music.timeline,clampi(floori(float(context.get("slot",0))/8.),0,loadout.track_count()-1))
 		child.at=Vector2(bullet.at); child.trail_points=[Vector2(child.at)]
 		receipt.count("derived_projectiles")
 func toggle_offer_lock(index: int) -> bool:
+	if finale_pending or endless_market.opened:return false
 	if state!="reward" or index<0 or index>=shop_offers.size() or bool(shop_offers[index].sold): return false
 	shop_offers[index].locked=not bool(shop_offers[index].get("locked",false)); ui.refresh(); return true
 func replay_tutorial() -> void:
@@ -2550,7 +2666,7 @@ func update_tutorial() -> void:
 	if tutorial_stage>=4:
 		tutorial_active=false; settings.tutorial_done=true; save_settings(); return
 	var movement=" / ".join([binding_name("up"),binding_name("left"),binding_name("down"),binding_name("right")])
-	var tips=[movement+" 移动 · "+binding_name("rhythm_a")+" / "+binding_name("rhythm_b")+" / "+binding_name("rhythm_c")+" 跟随背景音乐谱面","Perfect100／优秀80／一般40／Miss0 · 每6秒总成绩决定下一段弹量",binding_name("editor")+" 打开三轨音序工坊 · 武器保留充能与音乐点自动齐射",binding_name("dash")+" 冲刺穿过缺口"]
+	var tips=[movement+" 移动 · "+binding_name("rhythm_a")+" / "+binding_name("rhythm_b")+" / "+binding_name("rhythm_c")+" 跟随背景音乐谱面","Perfect100／优秀80／一般40／Miss0 · 每6秒总成绩决定下一段弹量",binding_name("editor")+" 打开音序工坊 · 武器保留充能与音乐点自动齐射",binding_name("dash")+" 冲刺穿过缺口"]
 	if tutorial_stage==3:tips[3]+=" · Perfect 蓄满后按 "+binding_name("overdrive")+" 开启音乐爆发"
 	notice=tips[tutorial_stage]; notice_until=INF
 

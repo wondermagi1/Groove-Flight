@@ -38,7 +38,7 @@ func verify_arrangements() -> void:
 				earliest_gap=minf(earliest_gap,ends-float(lanes[partner]))
 				lanes[partner]=ends
 		check(earliest_gap>=.23,"Authored hand changes leave release time on the same key: "+id)
-		check(counts.values().all(func(value):return value>0),"Chart has taps, holds, chords, rolls and multi-second sustains: "+id)
+		check(counts.tap>0 and counts.hold>0 and counts.chord>0 and counts.sustain>0 and counts.roll==0,"Chart keeps taps, holds, chords and multi-second sustains without cross-lane rolls: "+id)
 		check(str(queue.next_cue(position).id).begins_with("1/0/"),"Single guest track loops across its final authored cue: "+id)
 		facts[id]={"events":chart.events.size(),"duration":snappedf(float(row.duration),.01),"bpm":row.published_bpm,"playable":counts,"minimum_same_key_gap":snappedf(earliest_gap,.001)}
 
@@ -74,7 +74,7 @@ func verify_live_mix() -> void:
 	game.rhythm.forecast(game.loadout,now,now)
 	check(game.rhythm.notes.any(func(note):return str(note.id).begins_with("song:0/1/")),"Forecast draws notes from the second song after the transition")
 	game.rhythm.forecast(game.loadout,now+18.,now+18.)
-	check(game.rhythm.notes.any(func(note):return str(note.kind) in ["chord","roll"]),"Guest chart techniques are reachable without changing the tempo or requiring a later wave")
+	check(game.rhythm.notes.any(func(note):return str(note.kind)=="chord") and not game.rhythm.notes.any(func(note):return str(note.kind)=="roll"),"Guest chords remain playable without reintroducing cross-lane rolls")
 
 func run() -> void:
 	root.size=Vector2i(1280,720);root.content_scale_size=root.size

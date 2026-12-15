@@ -65,9 +65,15 @@ func build(screen) -> void:
 	shell.name="RunResults"
 	var destination=PLANETS.planet(game.active_planet)
 	var heading=destination.name+(" · 航线突破" if game.state=="victory" else " · 信号中断")
-	if game.endless_run:heading="无尽演奏 · 第 %d 波"%game.wave
+	if game.endless_run:
+		heading="无尽演奏 · 第 %d 波"%game.wave
+		if game.endless_cleared:heading="无尽演奏 · 20 波通关" if game.state=="victory" else "20 波已通关 · 极限第 %d 波"%game.wave
 	var header=_row(shell,width<700.)
-	header.add_child(host.label(heading,32))
+	var emblem=preload("res://scripts/flight_identity.gd").new()
+	emblem.icon="emblem"
+	emblem.custom_minimum_size=Vector2(53.,45.)
+	header.add_child(emblem)
+	header.add_child(host.label(heading,32,UI.GOLD if game.state=="victory" else UI.TEXT))
 	var score=host.label("得分  %d"%game.score,30,UI.GOLD)
 	score.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	score.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
@@ -82,7 +88,7 @@ func build(screen) -> void:
 	var seconds=maxf(0.,game.run_total_seconds-game.run_shop_seconds)
 	var best="最高第 %d 波"%game.endless_record.wave if game.endless_run else "最佳得分  %d"%game.best
 	_line(content,"击破  %d      战斗  %d分%02d秒      承伤  %.1f      %s"%[game.kills,int(seconds)/60,int(seconds)%60,game.receipt.received,best],18,UI.TEXT)
-	if game.state=="victory":_line(content,destination.cleartext,17,UI.GOLD)
+	if game.state=="victory":_line(content,"限时击破全部四艘旗舰   ·   本局完美拦截 %d 次"%game.endless_director.intercepted if game.endless_run else destination.cleartext,17,UI.GOLD)
 	elif not game.receipt.death_reason.is_empty():
 		var reason=str(game.receipt.death_reason)
 		if reason.ends_with("接触"):
@@ -234,7 +240,7 @@ func _actions(shell: Control) -> void:
 		if has_next:actions.add_child(host.button("下一航线 · "+PLANETS.planet(game.next_planet()).name,game.open_next_planet))
 		actions.add_child(host.button("重试本星球 / R",game.open_doctrine_selection.bind(game.active_planet)))
 		actions.add_child(host.button("选择其他星球" if has_next else "星球航图",game.open_solar_map,UI.CYAN))
-		actions.add_child(host.button("返回霓光港",game.enter_hub,UI.MUTED))
+		actions.add_child(host.button("返回主菜单",game.return_title,UI.MUTED))
 	for button in actions.get_children():
 		button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		button.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND

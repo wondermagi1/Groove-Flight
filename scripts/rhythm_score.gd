@@ -6,6 +6,7 @@ const PERFECT_POINTS=100
 const EXCELLENT_POINTS=80
 const GENERAL_POINTS=40
 const TRACKS=3
+const FIRING_TRACKS=preload("res://scripts/arsenal_loadout.gd").MAX_TRACKS
 const BALANCE=preload("res://scripts/run_balance.gd")
 var window: int=0
 var base_ratio: float=1.
@@ -70,7 +71,7 @@ func total() -> Dictionary:
 	return result
 func remaining(now: float) -> float:return maxf(0.,(window+1)*SECONDS-now)
 func projectile_count(uid: int,track: int,full_count: int,count_cap: int=256,scheduled_ratio: float=-1.) -> int:
-	if full_count<=0 or track<0 or track>=TRACKS:return 0
+	if full_count<=0 or track<0 or track>=FIRING_TRACKS:return 0
 	var key="%d:%d"%[uid,track]
 	var multiplier=ratio if scheduled_ratio<0. else clampf(scheduled_ratio,0.,1.2)
 	var expected=full_count*multiplier+float(remainders.get(key,0.))

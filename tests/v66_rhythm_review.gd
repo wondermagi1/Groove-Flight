@@ -49,11 +49,11 @@ func run() -> void:
 			var raw=float(cue.t)-.12
 			gate.forecast(loadout,40.,raw)
 			var note_at=gate.notes.filter(func(n):return is_equal_approx(float(n.song_due),float(cue.t)))[0]
-			check(str(note_at.kind)==(technique if stage>=stage_required else "tap"),"Gesture unlocks at the correct sector")
+			check(str(note_at.kind)==("chord" if technique=="chord" and stage>=stage_required else "tap"),"Chords unlock by sector, cross-lane gestures stay single taps")
 			var target=40.+.12/gate.song_rate
 			check(absf(float(note_at.due)-target)<.001,"Real-time note matches the accelerated source position")
-			if str(note_at.kind)=="roll":
-				check(absf(float(note_at.end)-target-float(cue.roll)/gate.song_rate)<.001,"Roll tail uses the same song transport rate")
+			if technique=="roll":
+				check(note_at.required==[int(cue.lane)] and is_equal_approx(note_at.end,note_at.due),"A single key finishes the former roll on its first beat")
 			for salvo in gate.salvos:
 				for event in salvo.events:
 					check(float(salvo.end)+.000002>=float(event.deadline),"Weapon entitlement stays on or before its mapped musical completion")

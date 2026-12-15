@@ -16,7 +16,7 @@ func build(host) -> void:
 	shell.add_child(host.label("无尽演奏",32))
 	var order: Array=game.endless_order
 	var mode="先从曲库添加歌曲" if order.is_empty() else ("单曲循环" if order.size()==1 else "按列表顺序循环")
-	shell.add_child(host.label("%s   ·   最高第 %d 波   ·   每 4 波出现一次随机事件"%[mode,game.endless_record.wave],16,UI.MUTED))
+	shell.add_child(host.label("%s  ·  最高 %d 波  ·  通关 %d 次  /  每 4 波随机事件，每 5 波限时旗舰，20 波通关后可继续极限挑战"%[mode,game.endless_record.wave,game.endless_clears],16,UI.MUTED))
 	var columns=HBoxContainer.new()
 	columns.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	columns.custom_minimum_size.y=maxf(135.,height-196.)
@@ -57,6 +57,7 @@ func build(host) -> void:
 	shell.add_child(actions)
 	actions.add_child(host.button("返回主菜单",game.return_title,UI.MUTED,44.))
 	var launch=host.button("开始无尽",game.start_endless,UI.ACCENT,44.)
+	UI.primary_button(launch,UI.CYAN,10)
 	launch.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	launch.disabled=order.is_empty()
 	actions.add_child(launch)

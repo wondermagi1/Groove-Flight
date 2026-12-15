@@ -42,11 +42,37 @@ static func outer_opening_radius(planet: String,stage: int,regular: float) -> fl
 	if stage!=0:return regular
 	return float(OUTER_OPENING.get(planet,{}).get("radius",regular))
 
+const ENDLESS_CLEAR=20
+const GATE_SECONDS=[60.,70.,80.,90.]
+const GATE_HP=[11000.,44000.,108000.,198000.]
+
+static func endless_gate(wave: int) -> bool:
+	return wave>0 and wave%5==0
+
 static func endless_wave(wave: int) -> Dictionary:
 	var rank=clampi(wave-1,0,36)
-	var late=clampi(wave-6,0,24)
-	var elite=wave%3==0 or wave>=20 or (wave>=14 and wave%2==0)
-	return {"name":"无尽 · 第 %d 波"%wave,"seconds":minf(38.,25.+rank*.55),"budget":mini(486,72+rank*12+late*4),"elite":elite,"formation":"radial_bloom" if wave%4==0 else "battalion_grid"}
+	var extra=maxi(0,wave-ENDLESS_CLEAR)
+	var seconds=minf(38.,25.+rank*.55)
+	var budget=72+mini(rank,2)*54+clampi(wave-3,0,6)*46+clampi(wave-9,0,11)*27
+	var batch=mini(36,8+wave+clampi(wave-2,0,6)*2)
+	var gate=endless_gate(wave)
+	var hp=0.
+	if gate:
+		var tier=clampi(wave/5-1,0,3)
+		seconds=GATE_SECONDS[tier] if extra==0 else maxf(60.,85.-extra)
+		hp=GATE_HP[tier]*(1.+extra*.16)
+		# Leave space for the flagship's own attacks and the player's focus fire.
+		budget=mini(460,60+wave*8+extra*5)
+		batch=mini(22,6+wave/2)
+	elif extra>0:
+		budget=mini(924,805+extra*12)
+		batch=38
+	var elite=not gate and (wave%3==0 or extra>0 or (wave>=14 and wave%2==0))
+	var title="极限" if extra>0 else "无尽"
+	return {"name":"%s · 第 %d 波"%[title,wave],"seconds":seconds,"budget":budget,"batch":batch,"elite":elite,"gate":gate,"boss_hp":hp,"formation":"radial_bloom" if wave%4==0 else "battalion_grid"}
+
+static func endless_guard(wave: int) -> float:
+	return .62 if wave>ENDLESS_CLEAR else maxf(.82,1.95-.16*maxi(0,wave-1))
 
 ## A fresh Venus escort opens at baseline. Later planets start half a tier
 ## apart; completed objectives increase ordinary reinforcement pressure.

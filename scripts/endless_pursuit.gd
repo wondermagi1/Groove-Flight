@@ -74,6 +74,13 @@ func track(game) -> void:
 		if wing:lead+=gap.normalized().orthogonal()*side*far*165.
 		# A marked ship crosses the pilot's path and banks away at close
 		# range. Outside pursuit range it rejoins the normal approach.
+		if enemy.get("fleet","")=="twin_wing":
+			lead+=gap.normalized().orthogonal()*float(enemy.wing)*215.*far
+		elif enemy.get("fleet","")=="spearhead":
+			lead=velocity*.52*far
+		if enemy.has("ranged_at") and distance<460.:
+			# Leave a firing lane. The existing swarm solver still reserves all swept paths.
+			lead+=-gap.normalized()*320.+gap.normalized().orthogonal()*95.*enemy.wing
 		if enemy.has("bounty"):
 			var radial=gap.normalized()
 			var orbit=radial.orthogonal()*(1. if int(enemy.uid)%2==0 else -1.)

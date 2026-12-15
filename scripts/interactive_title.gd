@@ -44,8 +44,8 @@ func _launch_shot(point: Vector2, target_id: String = "") -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if game == null or game.state != "title" or not is_visible_in_tree():
 		return
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_ENTER, KEY_KP_ENTER]:
-		shoot_target("hub")
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_ENTER, KEY_KP_ENTER] and not targets.is_empty():
+		shoot_target(targets.keys()[0])
 		get_viewport().set_input_as_handled()
 
 func _process(delta: float) -> void:
@@ -138,7 +138,7 @@ func _activate(id: String) -> void:
 		return
 	launched = true
 	match id:
-		"hub": game.enter_hub()
+		"music_codex": game.open_music_codex()
 		"solar": game.open_solar_map()
 		"composer": game.open_composer()
 		"hangar": game.open_hangar()

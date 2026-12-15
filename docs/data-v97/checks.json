@@ -1,0 +1,218 @@
+{
+  "godot": "4.7.2",
+  "suites": 25,
+  "checks": 7262,
+  "failures": 0,
+  "tests": {
+    "v97_finale": {
+      "mode": "forward_plus",
+      "checks": 115,
+      "failures": [],
+      "facts": {
+        "styles": [
+          0,
+          3,
+          5,
+          7,
+          1,
+          2,
+          4,
+          6
+        ]
+      }
+    },
+    "v97_track": {
+      "mode": "forward_plus",
+      "checks": 60,
+      "failures": [],
+      "facts": {
+        "additional": 20,
+        "notes": 20,
+        "original": 10,
+        "simulated_seconds": 10.0
+      }
+    },
+    "v90_dock_hud": {
+      "mode": "forward_plus",
+      "checks": 76,
+      "failures": []
+    },
+    "v96_endless_balance": {
+      "mode": "forward_plus",
+      "checks": 900,
+      "failures": []
+    },
+    "v96_achievements": {
+      "mode": "forward_plus",
+      "checks": 81,
+      "failures": []
+    },
+    "v96_codex": {
+      "mode": "forward_plus",
+      "checks": 231,
+      "failures": []
+    },
+    "v97_music_codex": {
+      "mode": "forward_plus",
+      "checks": 129,
+      "failures": [],
+      "facts": {
+        "(1280, 718)": {
+          "catalogue": "(550.0, 540.55)",
+          "player": "(561.0, 564.55)"
+        },
+        "(1600, 898)": {
+          "catalogue": "(688.0, 680.95)",
+          "player": "(711.0, 704.95)"
+        }
+      }
+    },
+    "v84_endless_talents": {
+      "mode": "forward_plus",
+      "checks": 81,
+      "failures": []
+    },
+    "v97_pulse": {
+      "mode": "headless",
+      "checks": 602,
+      "failures": [],
+      "facts": {
+        "mix": {
+          "burst_peak": 0.511568367481232,
+          "gain_db": 7.72116216532432,
+          "half": {
+            "peak": 0.256457418203354,
+            "rms": 0.0655140265853759
+          },
+          "new": {
+            "peak": 0.512914836406708,
+            "rms": 0.131028053170752
+          },
+          "old": {
+            "peak": 0.240007176995277,
+            "rms": 0.0538649399484921
+          }
+        },
+        "playlist": {
+          "chord": 434,
+          "converted": 561,
+          "hold": 756,
+          "tap": 2753
+        }
+      }
+    },
+    "v66_rhythm_review": {
+      "mode": "headless",
+      "checks": 69,
+      "failures": []
+    },
+    "v67_mercury_combat": {
+      "mode": "headless",
+      "checks": 48,
+      "failures": []
+    },
+    "v72_rhythm_impact_review": {
+      "mode": "headless",
+      "checks": 117,
+      "failures": []
+    },
+    "v76_sustain_review": {
+      "mode": "headless",
+      "checks": 20,
+      "failures": []
+    },
+    "v85_arsenal_expansion": {
+      "mode": "headless",
+      "checks": 399,
+      "failures": []
+    },
+    "v86_endless_tracks": {
+      "mode": "headless",
+      "checks": 3517,
+      "failures": []
+    },
+    "v91_outer_stages": {
+      "mode": "headless",
+      "checks": 15,
+      "failures": []
+    },
+    "v92_2_weapon_materials": {
+      "mode": "headless",
+      "checks": 75,
+      "failures": []
+    },
+    "v92_4_endless_rewards": {
+      "mode": "headless",
+      "checks": 38,
+      "failures": []
+    },
+    "v92_5_common_arsenal": {
+      "mode": "headless",
+      "checks": 158,
+      "failures": []
+    },
+    "v94_overdrive": {
+      "mode": "headless",
+      "checks": 110,
+      "failures": []
+    },
+    "v95_enemy_art": {
+      "mode": "headless",
+      "checks": 27,
+      "failures": []
+    },
+    "v95_endless_pursuit": {
+      "mode": "headless",
+      "checks": 26,
+      "failures": []
+    },
+    "v95_endless_events": {
+      "mode": "headless",
+      "checks": 184,
+      "failures": []
+    },
+    "v97_pressure": {
+      "mode": "headless",
+      "checks": 79,
+      "failures": []
+    },
+    "v95_endless_run": {
+      "mode": "headless",
+      "checks": 105,
+      "failures": [],
+      "facts": {
+        "bonus": 52,
+        "completed": 3,
+        "spawned": [
+          72,
+          126,
+          180,
+          226,
+          100,
+          318,
+          364,
+          410,
+          456,
+          140,
+          510,
+          537,
+          564,
+          591,
+          180,
+          645,
+          672,
+          699,
+          726,
+          220
+        ],
+        "visited": [
+          "gravity",
+          "treasure",
+          "performance",
+          "bounty",
+          "meteor"
+        ]
+      }
+    }
+  }
+}

@@ -4,6 +4,8 @@ const CLEAR_HUD=preload("res://scripts/combat_hud_style.gd")
 const DATA=preload("res://scripts/arsenal_catalog.gd")
 const ARSENAL=preload("res://scripts/arsenal_screen.gd")
 const FLEET=preload("res://scripts/fleet_catalog.gd")
+const IDENTITY=preload("res://scripts/flight_identity.gd")
+var instruments: Control
 const TITLE=preload("res://scripts/interactive_title.gd")
 const PICKER=preload("res://scripts/fleet_picker.gd")
 const SOLAR=preload("res://scripts/solar_map.gd")
@@ -18,6 +20,7 @@ var health_label: Label
 var score_label: Label
 var notice_label: Label
 var tutorial_skip: Button
+var music_codex: Control
 var boss_bar: ProgressBar
 var boss_title: Label
 var boss_caption: Label
@@ -57,6 +60,7 @@ func refresh() -> void:
 	if game.state=="weapon_codex" and is_instance_valid(game.weapon_codex_overlay):
 		game.weapon_codex_overlay._layout()
 		return
+	if game.state=="music_codex" and is_instance_valid(music_codex) and not music_codex.is_queued_for_deletion():return
 	if game.state=="talents" and is_instance_valid(talent_screen) and not talent_screen.is_queued_for_deletion():return
 	if game.test_mode and game.simulation_only: return
 	if not is_instance_valid(root_control): return
@@ -67,7 +71,7 @@ func refresh() -> void:
 	slots.clear(); wave_label=null; timer_label=null; health_label=null; score_label=null; notice_label=null; boss_bar=null; boss_title=null; boss_caption=null; boss_panel=null; title_flight=null; arsenal=null; solar=null; composer=null;piano_tiles=null
 	match game.state:
 		"title": title_screen()
-		"hub": hub_screen()
+		"music_codex": music_codex=preload("res://scripts/music_codex.gd").build(self,game)
 		"hangar": hangar_screen()
 		"talents":
 			talent_screen=preload("res://scripts/talent_tree.gd").new()
@@ -89,61 +93,69 @@ func panel(width: float,height: float) -> VBoxContainer:
 	var dim=ColorRect.new(); dim.color=Color(.015,.022,.037,.82); dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); root_control.add_child(dim)
 	var view=get_viewport().get_visible_rect().size
 	var panel_node=PanelContainer.new(); panel_node.position=(view-Vector2(width,height))*.5; panel_node.size=Vector2(width,height)
-	panel_node.add_theme_stylebox_override("panel",box(Color("0e1622"),Color("27384c"),14)); root_control.add_child(panel_node)
+	var style=box(Color("0b1727"),Color("344a60"),10)
+	style.border_width_top=2
+	panel_node.add_theme_stylebox_override("panel",style)
+	root_control.add_child(panel_node)
+	var accent=ColorRect.new()
+	accent.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	accent.position=panel_node.position+Vector2(12.,0.)
+	accent.size=Vector2(88.,2.)
+	accent.color=UI.CYAN
+	root_control.add_child(accent)
 	var content=VBoxContainer.new(); content.add_theme_constant_override("separation",18); panel_node.add_child(content); return content
 func title_screen() -> void:
 	var view=get_viewport().get_visible_rect().size
 	var compact=view.x<1500 or view.y<850
 	title_flight=TITLE.new(); title_flight.game=game; title_flight.name="InteractiveTitle"; root_control.add_child(title_flight)
-	var content=VBoxContainer.new(); content.position=view*Vector2(.10,.075 if compact else .12)
-	content.custom_minimum_size.x=minf(424,view.x*.35); content.add_theme_constant_override("separation",7 if compact else 12); root_control.add_child(content)
-	content.add_child(label("GROOVE FLIGHT",55 if compact else 80))
-	content.add_child(label("节拍飞行",25 if compact else 32,UI.MUTED))
-	var spacer=Control.new(); spacer.custom_minimum_size.y=15 if compact else 27; content.add_child(spacer)
+	var content=VBoxContainer.new()
+	content.position=view*Vector2(.085,.088 if compact else .107)
+	content.custom_minimum_size.x=minf(622.,view.x*.386)
+	content.add_theme_constant_override("separation",8 if compact else 12)
+	root_control.add_child(content)
+	var title=IDENTITY.new()
+	title.icon="brand"
+	title.custom_minimum_size.y=88. if compact else 113.
+	content.add_child(title)
+	var spacer=Control.new()
+	spacer.custom_minimum_size.y=10 if compact else 22
+	content.add_child(spacer)
 	var entries=[
-		["hub","进入霓光港"],["solar","星球航图"],["endless","无尽演奏"],
+		["solar","星球航图"],["endless","无尽演奏"],
 		["hangar","机库与驾驶员"],["talents","舰装天赋   ·   %d 点可用"%(game.talent_points()-game.talent_selection.size())],
-		["codex","武器图鉴与成就   ·   %d / %d"%[game.achievements.unlocked.size(),game.achievements.total_count()]],["settings","设置"],["quit","退出"]]
+		["codex","武器图鉴与成就   ·   %d / %d"%[game.achievements.unlocked.size(),game.achievements.total_count()]],
+		["music_codex","音乐图鉴"],["settings","设置"],["quit","退出"]]
 	for entry in entries:
 		var id: String=entry[0]
 		var row=Button.new(); row.name="TitleEntry"+id.capitalize(); row.text=entry[1]
 		row.alignment=HORIZONTAL_ALIGNMENT_LEFT; row.focus_mode=Control.FOCUS_NONE
-		row.custom_minimum_size=Vector2(0,44 if compact else 52); row.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
-		row.add_theme_font_size_override("font_size",21 if compact else 24)
+		row.custom_minimum_size=Vector2(0,46 if compact else 55); row.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+		row.add_theme_font_size_override("font_size",19 if compact else 22)
+		row.add_theme_font_override("font",UI.font(500))
 		for state_name in ["normal","hover","pressed"]:
-			var style=StyleBoxFlat.new(); style.bg_color=Color(UI.TEXT,.065 if state_name=="hover" else (.10 if state_name=="pressed" else .008))
-			style.content_margin_left=16; style.content_margin_right=16; style.content_margin_top=8; style.content_margin_bottom=8
-			style.border_width_bottom=1; style.border_color=Color(UI.GOLD,.57) if state_name=="hover" else Color(UI.LINE,.6)
+			var style=StyleBoxFlat.new(); style.bg_color=Color(UI.CYAN,.105 if state_name=="hover" else (.16 if state_name=="pressed" else .018))
+			style.content_margin_left=61; style.content_margin_right=16; style.content_margin_top=8; style.content_margin_bottom=8
+			style.border_width_bottom=1; style.border_color=Color(UI.CYAN,.67) if state_name=="hover" else Color(UI.LINE,.5)
 			row.add_theme_stylebox_override(state_name,style)
 		row.add_theme_color_override("font_color",UI.TEXT); row.add_theme_color_override("font_hover_color",Color.WHITE)
-		if id=="hub":
-			UI.primary_button(row,Color("edba91"),8)
+		if id=="solar":
+			UI.primary_button(row,UI.GOLD,8)
+			for face in ["normal","pressed","hover"]:row.get_theme_stylebox(face).content_margin_left=61
 			var arrow=label("→",22,UI.INK)
 			arrow.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
 			arrow.offset_left=-39; arrow.offset_right=-10; arrow.offset_top=-16; arrow.offset_bottom=16
 			row.add_child(arrow)
+		var icon=IDENTITY.new()
+		icon.icon=id
+		icon.ink=UI.INK if id=="solar" else (UI.MUTED if id=="quit" else UI.CYAN)
+		icon.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
+		icon.offset_left=18;icon.offset_right=42;icon.offset_top=-12;icon.offset_bottom=12
+		row.add_child(icon)
 		row.pressed.connect(title_flight.shoot_target.bind(id)); content.add_child(row); title_flight.register_target(id,row)
 	var footer=label("WASD · ENTER 出发",15 if compact else 18,UI.QUIET)
-	footer.position=Vector2(view.x*.10,view.y-62); root_control.add_child(footer)
+	footer.position=Vector2(content.position.x,view.y-57); root_control.add_child(footer)
 	var selected=label(FLEET.ship(game.selected_ship).name+"  /  "+FLEET.pilot(game.selected_pilot).name,15,Color("7fa5b9"))
 	selected.position=Vector2(view.x*.60,view.y*.80); selected.size=Vector2(view.x*.27,30); selected.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER; root_control.add_child(selected)
-func hub_screen() -> void:
-	var view=get_viewport().get_visible_rect().size
-	var compact=view.x<1500
-	var title=label("霓光港",28 if compact else 34); title.position=Vector2(38,28); root_control.add_child(title)
-	var subtitle=label("N E O N   H A R B O R",12 if compact else 14,Color("8fbed0")); subtitle.position=Vector2(40,73 if compact else 82); root_control.add_child(subtitle)
-	var navigation=HBoxContainer.new(); navigation.position=Vector2(view.x-(625 if compact else 710),30); navigation.add_theme_constant_override("separation",10); root_control.add_child(navigation)
-	var routes=button("星球航图",game.open_solar_map,Color("83cafa"),44); routes.custom_minimum_size.x=160 if compact else 180; navigation.add_child(routes)
-	var hangar=button("机库与驾驶员",game.open_hangar,Color("9de7ec"),44); hangar.custom_minimum_size.x=185 if compact else 210; navigation.add_child(hangar)
-	var settings=button("设置",game.show_settings,UI.MUTED,44); settings.custom_minimum_size.x=90 if compact else 110; navigation.add_child(settings)
-	var home=button("返回标题",game.return_title,UI.MUTED,44); home.custom_minimum_size.x=130 if compact else 140; navigation.add_child(home)
-	# The city supplies a single context-sensitive control hint at bottom center.
-	# Keep the configuration with the header so bright floor lights cannot wash it out.
-	var selection=label("%s / %s"%[FLEET.ship(game.selected_ship).name,FLEET.pilot(game.selected_pilot).name],16 if compact else 18,Color("c3deed"))
-	selection.position=Vector2(40,103 if compact else 114)
-	selection.add_theme_color_override("font_shadow_color",Color(0,0,0,.8))
-	selection.add_theme_constant_override("shadow_offset_x",2); selection.add_theme_constant_override("shadow_offset_y",2)
-	root_control.add_child(selection)
 func hangar_screen() -> void:
 	var picker=PICKER.new(); picker.game=game; picker.name="FleetPicker"; root_control.add_child(picker)
 func solar_screen() -> void:
@@ -167,6 +179,11 @@ func hud(include_arsenal: bool=true) -> void:
 	timer_label.add_theme_font_size_override("font_size",mini(56,timer_label.get_theme_font_size("font_size")))
 	UI.typography(timer_label,56,"number")
 	health_label=label("",18); health_label.position=Vector2(370,26); root_control.add_child(health_label)
+	instruments=IDENTITY.new()
+	instruments.icon="instruments"
+	instruments.game=game
+	instruments.position=Vector2(370.,58.)
+	root_control.add_child(instruments)
 	score_label=label("",18); score_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT; score_label.position=Vector2(view.x-630,27); score_label.size=Vector2(275,32); root_control.add_child(score_label)
 	var pause=button("Ⅱ",game.pause_game,Color("8597af"),38); pause.custom_minimum_size=Vector2(44,38); pause.position=Vector2(view.x-75,23); root_control.add_child(pause)
 	pause.name="CombatPause";CLEAR_HUD.button(pause)
@@ -177,13 +194,17 @@ func hud(include_arsenal: bool=true) -> void:
 	tutorial_skip.name="CombatTutorialSkip";CLEAR_HUD.button(tutorial_skip)
 	var boss_x=maxf(660.,view.x*.34); var boss_width=minf(view.x*.44,view.x-boss_x-25.)
 	boss_panel=Panel.new(); boss_panel.position=Vector2(boss_x,110); boss_panel.size=Vector2(boss_width,76); boss_panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	var boss_style=StyleBoxFlat.new(); boss_style.bg_color=Color.TRANSPARENT; boss_style.set_corner_radius_all(5); boss_panel.add_theme_stylebox_override("panel",boss_style); root_control.add_child(boss_panel)
+	var boss_style=StyleBoxFlat.new(); boss_style.bg_color=Color(UI.INK,.74) if game.endless_run else Color.TRANSPARENT; boss_style.set_corner_radius_all(5); boss_panel.add_theme_stylebox_override("panel",boss_style); root_control.add_child(boss_panel)
 	boss_bar=thin_bar(boss_width-20,Color("ee8faf")); boss_bar.position=Vector2(boss_x+10,150); root_control.add_child(boss_bar)
 	boss_title=label("",22,Color("e5eaf0")); boss_title.position=Vector2(boss_x+10,117); boss_title.size=Vector2(boss_width-20,28); boss_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER; root_control.add_child(boss_title)
 	boss_caption=label("",14,Color("a9b9c8")); boss_caption.position=Vector2(boss_x+10,161); boss_caption.size=Vector2(boss_width-20,22); boss_caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER; root_control.add_child(boss_caption)
 	for node in [wave_label,timer_label,health_label,score_label,notice_label,boss_title,boss_caption]:
 		node.add_theme_color_override("font_color",Color.WHITE);CLEAR_HUD.readable(node)
 	timer_label.add_theme_constant_override("outline_size",3)
+	wave_label.add_theme_color_override("font_color",UI.CYAN)
+	score_label.add_theme_color_override("font_color",UI.GOLD)
+	boss_title.add_theme_color_override("font_color",Color("ffcca2"))
+	boss_caption.add_theme_color_override("font_color",UI.TEXT)
 	if include_arsenal and not game.free_music_run: arsenal_screen("combat")
 	if game.rhythm_required():
 		piano_tiles=load("res://scripts/rhythm_tiles.gd").new();piano_tiles.name="RhythmPianoTiles";piano_tiles.game=game;root_control.add_child(piano_tiles)
@@ -197,6 +218,9 @@ func hud(include_arsenal: bool=true) -> void:
 		var objective=load("res://scripts/mission_hud.gd").new();objective.game=game;objective.name="MissionHud";root_control.add_child(objective)
 func update_hud() -> void:
 	if not is_instance_valid(wave_label): return
+	if is_instance_valid(instruments):
+		instruments.position.y=maxf(63.,timer_label.position.y+timer_label.size.y+1.)
+		instruments.queue_redraw()
 	wave_label.text="乐谱试飞" if game.free_music_run else "%s · %02d/%02d"%[PLANETS.planet(game.active_planet).name,game.wave,game.wave_count()]
 	var remaining=maxf(0,float(game.wave_profile().seconds)-(game.music.timeline-game.wave_start))
 	wave_label.tooltip_text="背景音乐驱动谱面 · 六秒成绩控制全武器弹量"
@@ -213,13 +237,18 @@ func update_hud() -> void:
 			wave_label.text="水星 · 信标 %d/%d"%[game.mission.done+1,total]
 			timer_label.text="回收" if game.mission.guard_phase==2 else "%02d"%ceili(game.BALANCE.BEACON_SECONDS-game.mission.guard_elapsed)
 	if game.endless_run:
-		wave_label.text="无尽 · 第 %d 波"%game.wave
+		wave_label.text=game.wave_profile().name
 		timer_label.text=str(ceili(remaining))
 	if not game.free_music_run and game.boss_down and game.mission.enabled and not game.mission.complete():timer_label.text="撤离"
 	health_label.text="无敌练习 · 不计战绩" if game.free_music_run else "生命  %.1f / %d"%[game.health,game.loadout.max_health]
 	score_label.text="✦ %d   /   击破 %d"%[game.dust,game.kills]
 	notice_label.text="正在准备当前配装的音乐…" if game.music==game.standard_music and game.standard_music.compiling and not game.music.playing else (game.notice if game.music.timeline<game.notice_until else "")
-	if game.endless_run and notice_label.text.is_empty():notice_label.text="♪ "+str(game.PLANET_MUSIC.track(game.music_track_id()).title)
+	notice_label.add_theme_color_override("font_color",UI.MUTED)
+	if game.endless_run and not game.endless_director.bombs.is_empty():
+		notice_label.add_theme_color_override("font_color",Color("ffd295"))
+		var director=game.endless_director
+		notice_label.text="轰炸  %.1f 秒   ·   飞离橙圈或 Perfect 拦截  %d / %d"%[director.impact_at-game.music.timeline,director.perfects,director.perfect_goal(game)]
+	if game.endless_run and (notice_label.text.is_empty() or notice_label.text==wave_label.text):notice_label.text="♪ "+str(game.PLANET_MUSIC.track(game.music_track_id()).title)
 	var view=get_viewport().get_visible_rect().size
 	tutorial_skip.visible=game.tutorial_active
 	notice_label.position=Vector2(view.x*.20,210. if game.wave==game.wave_count() else 150.) if game.tutorial_active else Vector2(maxf(680.,view.x*.42),76.)
@@ -233,12 +262,23 @@ func update_hud() -> void:
 	boss_title.visible=not boss.is_empty(); boss_caption.visible=not boss.is_empty()
 	if not boss.is_empty():
 		boss_bar.max_value=boss.max_hp; boss_bar.value=boss.hp
+		if game.endless_run:
+			boss_title.text="%s    /    %d 秒内击破"%[boss.machine_name,ceili(remaining)]
+			var hint="核心暴露 ×1.5" if game.music.timeline<boss.core_until else ("过载阶段" if boss.phase==2 else boss.motif)
+			boss_caption.text="%s    ·    剩余 %d    ·    需 %.0f 伤害 / 秒"%[hint,ceili(boss.hp),boss.hp/maxf(.1,remaining)]
+			return
 		boss_title.text=str(PLANETS.planet(game.active_planet).bossname)+"  /  "+str(PLANETS.planet(game.active_planet).machine_type)
 		boss_caption.text="巨型机械接近 · 武器启动中" if game.music.timeline<float(boss.get("entry_until",-1.)) else ("核心暴露 ×1.5 / 炮塔剩余%d"%game.BOSS_SCORE.live_nodes(game,boss) if game.music.timeline<float(boss.get("core_until",-1.)) else str(boss.get("motif","装甲核心"))+" / 拆炮塔削减8%核心")
 func section_title(content: VBoxContainer,text_value: String,subtitle: String="") -> void:
 	content.add_child(label(text_value,30))
 	if not subtitle.is_empty(): content.add_child(label(subtitle,17,UI.MUTED))
 func reward_screen() -> void:
+	if game.endless_run and game.finale_pending:
+		game.endless_market.draw_finale(self,game)
+		return
+	if game.endless_run and game.endless_market.opened:
+		game.endless_market.draw_shop(self,game)
+		return
 	if game.endless_run and not game.endless_rewards.offers.is_empty():
 		_endless_reward_screen()
 		return
@@ -395,7 +435,7 @@ func settings_screen() -> void:
 	var scoring_help=label("长音头按准得 100／80／40 分。按住经过每颗菱形得 100 分，保持到尾环得 100 分。提前松手会保留已得分，整条完成计一次连击。\n\n八颗星球都按三轨每 6 秒的合计成绩决定下段弹量。首段 100%，每段最多下降 30 个百分点，最低 50%。例如当前 70%，这段准确率 80%，下段为 64%。Perfect 连击奖励另计，最高 120%。",16)
 	scoring_help.name="RhythmScoringHelp"
 	var drive=game.overdrive
-	scoring_help.text+="\n\n音乐爆发需要 %d 格能量。每个 Perfect 加 1 格，每连续 %d 个再加 1 格。长按只按整条判定蓄能。蓄满后按音乐爆发键或点击能量条，%d 秒内齐射伤害提高 %d%%，期间暂停蓄能。"%[drive.CAPACITY,drive.CHAIN_STEP,drive.DURATION,drive.BONUS_PERCENT]
+	scoring_help.text+="\n\n音乐爆发需要 %d 格能量。每个 Perfect 加 1 格，每连续 %d 个再加 1 格。长按只按整条判定蓄能。蓄满后按音乐爆发键或点击能量条，%d 秒内齐射伤害提高 %d%%，期间暂停蓄能。"%[drive.CAPACITY,drive.CHAIN_STEP,drive.DURATION,game.overdrive_bonus_percent()]
 	scoring_help.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	scoring_help.hide()
 	var rules=Button.new()

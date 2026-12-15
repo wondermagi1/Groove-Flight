@@ -2,7 +2,8 @@ extends RefCounted
 signal feedback(event: Dictionary)
 const CHART=preload("res://scripts/rhythm_chart.gd")
 const SCORE=preload("res://scripts/rhythm_score.gd")
-const STEP=preload("res://scripts/arsenal_loadout.gd").SEQUENCE_STEP_SECONDS
+const LOADOUT=preload("res://scripts/arsenal_loadout.gd")
+const STEP=LOADOUT.SEQUENCE_STEP_SECONDS
 const WINDOW=.250
 const EXCELLENT=.200
 const PERFECT=.150
@@ -89,7 +90,8 @@ func forecast(loadout,now: float,song_time: float=-1.) -> void:
 			if str(event.family)=="support" or not bool(event.get("eligible",false)) or bool(event.get("cadence_light",false)):continue
 			var charged=float(event.deadline)
 			if charged<cutoff:continue
-			var track=clampi(int(event.get("source_slot",event.slot))/8,0,2)
+			# Equipment may gain an automatic D row. Input stays on J/K/L.
+			var track=clampi(int(event.get("source_slot",event.slot))/LOADOUT.STEPS,0,(LOADOUT.MAX_TRACKS if music_chart else LANES)-1)
 			if music_chart:
 				_queue_song_event(event,track,offset,rate,charged)
 				continue
@@ -119,7 +121,7 @@ func forecast(loadout,now: float,song_time: float=-1.) -> void:
 			var required=[lane]
 			var duration=_cue_duration(cue,kind)
 			var hold=duration/rate if kind=="hold" else 0.
-			if kind in ["chord","roll"]:
+			if kind=="chord":
 				var destination=lane+1 if lane<2 else 1
 				if lane==1 and int(cue.measure)%2==1:destination=0
 				required.append(int(cue.get("partner",destination)))
@@ -131,6 +133,9 @@ func forecast(loadout,now: float,song_time: float=-1.) -> void:
 				"accent":bool(cue.get("accent",false)),"beat":int(cue.beat),
 				"offbeat":cue.get("origin","")=="offbeat_audio_onset"
 			}
+			# The orange cross-lane gesture is now a single tap. Keep the
+			# authored firing offset separate so a charge can still catch it.
+			if _cue_kind(cue,true)=="roll":note.volley_offset=float(cue.roll)
 			if cue.has("sustain_steps"):
 				note.sustain_steps=cue.sustain_steps
 				note.next_mark=0
@@ -148,13 +153,13 @@ func uses_mercury_cues() -> bool:
 
 func _song_cue(at: float) -> Dictionary:
 	return playlist.next_cue(at) if playlist!=null else CHART.next_cue(at,chart_id)
-func _cue_kind(cue: Dictionary) -> String:
+func _cue_kind(cue: Dictionary,for_volley: bool=false) -> String:
 	var technique=str(cue.get("technique",""))
-	# Leave more room to steer in a bar with closely spaced cross-lane rolls.
-	if uses_mercury_cues() and technique=="roll" and int(cue.beat)%4==2:return "tap"
 	var authored=bool(cue.get("authored_techniques",false))
 	if technique=="chord" and (stage>=1 or authored):return technique
-	if technique=="roll" and (stage>=2 or authored):return technique
+	if technique=="roll":
+		if not for_volley or (uses_mercury_cues() and int(cue.beat)%4==2):return "tap"
+		if stage>=2 or authored:return technique
 	return "hold" if float(cue.hold)>0. else "tap"
 func _cue_duration(cue: Dictionary,kind: String) -> float:
 	if cue.has("sustain_steps"):return float(cue.sustain_steps.back())
@@ -168,7 +173,7 @@ func _next_completion(song_from: float) -> Dictionary:
 	var selected: Dictionary={}
 	var best=INF
 	while float(cue.song_due)<=best:
-		var kind=_cue_kind(cue)
+		var kind=_cue_kind(cue,true)
 		var duration=_cue_duration(cue,kind)
 		var note_id="song:"+str(cue.id)
 		var tied=cue.has("sustain_steps") or cue.get("sustain_part",false)
@@ -180,8 +185,8 @@ func _next_completion(song_from: float) -> Dictionary:
 			for note in notes:
 				if str(note.id)!=note_id:continue
 				# A gesture already on screen keeps its shape when a sector changes.
-				kind=str(note.kind)
-				duration=float(note.song_duration)
+				kind="roll" if note.has("volley_offset") else str(note.kind)
+				duration=float(note.get("volley_offset",note.song_duration))
 				break
 		var ending=float(cue.song_due)+duration
 		if ending+.000001>=song_from and ending<best:
@@ -200,7 +205,7 @@ func _queue_song_event(event: Dictionary,track: int,offset: float,rate: float,ea
 			if not bool(salvo.emitted):salvo.events.append(event)
 			return
 	var due=float(cue.song_due)/rate+offset
-	var kind=str(choice.get("kind",_cue_kind(cue)))
+	var kind=str(choice.get("kind",_cue_kind(cue,true)))
 	var duration=float(choice.get("duration",_cue_duration(cue,kind)))
 	salvos.append({"id":id,"track":track,"due":due,"song_due":float(cue.song_due),"song_duration":duration,"end":due+duration/rate,"hold":duration/rate if kind=="hold" else 0.,"kind":kind,"events":[event],"status":"pending","emitted":false})
 func configure_pilot(id: String) -> void:rewards.pilot_id=id
